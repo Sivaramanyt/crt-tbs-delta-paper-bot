@@ -49,3 +49,10 @@ def test_model1_candidates_only_allow_15m_primary():
         pass
     else:
         raise AssertionError("5m fallback is not enabled in this phase")
+
+def test_model1_candidate_rejects_tbs_outside_active_window():
+    candles = frame([
+        [28_500, 90.5, 92, 89, 91, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
+    ])
+    assert model1_candidates(setup(), candles, candles) == []
