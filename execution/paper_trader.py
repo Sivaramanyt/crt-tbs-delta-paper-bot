@@ -36,7 +36,7 @@ def _snap_price(value, tick, rounding):
     return units * tick
 
 
-def size_paper_trade(signal, product, risk_usd, leverage, size_step="1", min_size="1"):
+def size_paper_trade(signal, product, risk_budget, leverage, risk_currency="USD", size_step="1", min_size="1"):
     """Create a paper sizing preview for supported linear vanilla perpetuals.
 
     Risk includes gross stop loss plus estimated taker fees on entry and stop
@@ -45,7 +45,7 @@ def size_paper_trade(signal, product, risk_usd, leverage, size_step="1", min_siz
     from decimal import localcontext
 
     required = ("tick_size", "contract_value", "taker_commission_rate",
-                "position_size_limit", "contract_type", "notional_type")
+                "position_size_limit", "contract_type", "notional_type", "settling_asset")
     missing = [name for name in required if product.get(name) in (None, "")]
     if missing:
         raise ValueError("Missing product metadata: " + ", ".join(missing))
@@ -53,6 +53,13 @@ def size_paper_trade(signal, product, risk_usd, leverage, size_step="1", min_siz
         raise ValueError("Only perpetual futures are supported for sizing")
     if product.get("notional_type") != "vanilla" or product.get("is_quanto") is True:
         raise ValueError("Only non-quanto vanilla contracts are supported")
+    settlement = product.get("settling_asset")
+    if not isinstance(settlement, dict) or not settlement.get("symbol"):
+        raise ValueError("Missing product settlement currency metadata")
+    if str(settlement["symbol"]).upper() != str(risk_currency).upper():
+        raise ValueError(
+            f"Risk currency {risk_currency} does not match product settlement currency {settlement['symbol']}"
+        )
     if product.get("state") not in (None, "live"):
         raise ValueError("Product is not live")
     if product.get("trading_status") not in (None, "operational"):
@@ -63,7 +70,7 @@ def size_paper_trade(signal, product, risk_usd, leverage, size_step="1", min_siz
         tick = _decimal(product["tick_size"], "tick_size")
         contract_value = _decimal(product["contract_value"], "contract_value")
         fee_rate = _decimal(product["taker_commission_rate"], "taker_commission_rate")
-        risk_cap = _decimal(risk_usd, "risk_usd")
+        risk_cap = _decimal(risk_budget, "risk_budget")
         leverage_value = _decimal(leverage, "leverage")
         step = _decimal(size_step, "size_step")
         minimum = _decimal(min_size, "min_size")
@@ -130,6 +137,7 @@ def size_paper_trade(signal, product, risk_usd, leverage, size_step="1", min_siz
             "estimated_margin": str(estimated_margin),
             "leverage_assumption": str(leverage_value),
             "risk_cap": str(risk_cap),
+            "risk_currency": str(risk_currency).upper(),
             "estimated_gross_stop_loss": str(gross_stop_loss),
             "estimated_round_trip_taker_fees": str(estimated_fees),
             "estimated_total_risk": str(total_risk),
