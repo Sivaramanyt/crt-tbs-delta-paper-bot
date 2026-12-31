@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
-from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates
+from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, candles_after_checkpoint
 from strategy.entry_engine import EntryState
 from strategy.tbs import TBSSetup
 
@@ -92,37 +92,62 @@ def main():
                     )
 
                 for timeframe, frame in (("15m", fifteen), ("5m", five)):
-                    if frame.empty:
+                    checkpoint_id = f'strategy:{setup["setup_id"]}:{timeframe}'
+                    last_processed = store.get_checkpoint(checkpoint_id)
+                    new_candles = candles_after_checkpoint(
+                        frame, timeframe, setup["active_from"],
+                        setup["active_until"], last_processed,
+                    )
+                    if new_candles.empty:
+                        # A gap means wait for the rolling public-data refresh;
+                        # never jump the strategy cursor over missing candles.
+                        expected = (
+                            setup["active_from"] if last_processed is None
+                            else int(last_processed) + (900 if timeframe == "15m" else 300)
+                        )
+                        if not frame.empty and int(frame["time"].max()) >= expected:
+                            log.warning(
+                                "%s %s strategy cursor waiting for candle at %s",
+                                symbol, timeframe, expected,
+                            )
                         continue
-                    candidates = tbs_candidates(setup, frame, timeframe)
-                    for candidate in candidates:
-                        result = store.save_tbs_candidate_once(candidate)
-                        if result.upserted_id is not None:
-                            log.info(
-                                "%s %s TBS candidate detected at %s",
-                                symbol, timeframe, candidate["time"],
-                            )
-                        # Record the first 15M TBS in the durable entry state.
-                        # 5M candidates remain observations until missed-entry
-                        # timing is formally specified.
-                        if timeframe == "15m" and entry_state.record_15m_tbs(
-                            TBSSetup(
-                                direction=candidate["direction"],
-                                time=candidate["time"],
-                                high=candidate["high"],
-                                low=candidate["low"],
-                                close=candidate["close"],
-                                crt_high=candidate["crt_high"],
-                                crt_low=candidate["crt_low"],
-                            )
-                        ):
-                            store.save_entry_state_event(
-                                entry_state,
-                                f'{setup["setup_id"]}:15m_tbs:{candidate["time"]}',
-                                "15m_tbs_marked",
-                                candidate["time"],
-                                {"high": candidate["high"], "low": candidate["low"]},
-                            )
+
+                    for candle_row in new_candles.itertuples(index=False):
+                        one_candle = pd.DataFrame([candle_row._asdict()])
+                        candidates = tbs_candidates(setup, one_candle, timeframe)
+                        for candidate in candidates:
+                            result = store.save_tbs_candidate_once(candidate)
+                            if result.upserted_id is not None:
+                                log.info(
+                                    "%s %s TBS candidate detected at %s",
+                                    symbol, timeframe, candidate["time"],
+                                )
+                            # Store the first primary 15M TBS in durable state.
+                            # 5M observations do not trigger fallback transitions.
+                            if timeframe == "15m" and entry_state.record_15m_tbs(
+                                TBSSetup(
+                                    direction=candidate["direction"],
+                                    time=candidate["time"],
+                                    high=candidate["high"],
+                                    low=candidate["low"],
+                                    close=candidate["close"],
+                                    crt_high=candidate["crt_high"],
+                                    crt_low=candidate["crt_low"],
+                                )
+                            ):
+                                store.save_entry_state_event(
+                                    entry_state,
+                                    f'{setup["setup_id"]}:15m_tbs:{candidate["time"]}',
+                                    "15m_tbs_marked",
+                                    candidate["time"],
+                                    {"high": candidate["high"], "low": candidate["low"]},
+                                )
+                        # Advance only after this candle's detection/journaling.
+                        store.set_checkpoint(checkpoint_id, int(candle_row.time))
+                    log.info(
+                        "%s %s strategy cursor advanced through %s",
+                        symbol, timeframe, int(new_candles.iloc[-1]["time"]),
+                    )
 
                 # Evaluate Model #1 against the exact 15M TBS persisted in
                 # EntryState, never a later independent TBS candidate.
