@@ -93,6 +93,11 @@ class Store:
             {"$set": fields},
         )
 
+    def pending_paper_orders_for_symbol(self, symbol):
+        return list(self.db.paper_orders.find(
+            {"symbol": symbol, "status": "pending"}, {"_id": 0}
+        ))
+
     def pending_paper_orders(self, setup_id):
         return list(self.db.paper_orders.find(
             {"setup_id": setup_id, "status": "pending"}, {"_id": 0}
