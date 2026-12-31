@@ -48,6 +48,19 @@ The exact screenshot-level Model #1 and TBS candle rules remain provisional and 
 
 The scanner evaluates closed 15M candles in chronological order, retains the first 15M TBS in a durable entry-state record, and evaluates Model #1 against that exact TBS. It journals the earliest qualifying primary signal candidate per CRT setup using the provisional close-beyond-TBS-extreme rule and a minimum 2R geometry check. MongoDB stores versioned state snapshots and idempotent state events. Product-aware sizing is fail-closed for inverse/quanto products, incomplete metadata, non-operational products, settlement-currency mismatches, and minimum contract sizes that exceed the risk cap. For Option B, a signal creates a durable simulated limit order that can fill only on a later closed 15M candle touching the entry reference. Favorable gaps fill at the candle open when still inside the stop boundary. A gap through the stop invalidates the pending order. If entry and either exit level occur in the same candle, the result is marked ambiguous rather than counted as a fill. Unfilled orders expire at the CRT window close, and expiry processing stops at candle gaps. A recorded simulated fill becomes an open paper position. Later closed 15M candles are checked for stop/target exits; stop gaps use the adverse candle open, target gaps use the observed open, and same-candle stop/target touches are sent to manual review. Closed trades are persisted idempotently with gross PnL, entry and exit taker-fee estimates, net PnL and settlement currency. Positions stop processing at the first missing candle rather than skipping data gaps. The 5M fallback sequence remains disabled pending confirmation of missed-entry timing. Exact screenshot-level TBS/Model #1 rules are still provisional.
 
+## Read-only dashboard
+
+A separate FastAPI dashboard service reads the MongoDB paper journal and displays:
+- Pending simulated limit orders and their entry/stop/target levels.
+- Open paper positions.
+- Closed trades, gross PnL, estimated fees and net PnL grouped by settlement currency.
+- Manual-review cases where candle data does not establish a safe exit sequence.
+- Counts for each lifecycle state and a paper-only safety banner.
+
+The dashboard never calls Delta order endpoints and exposes no write or trade-control routes. HTTP Basic authentication is required. Configure `DASHBOARD_USERNAME` and `DASHBOARD_PASSWORD` before deployment; the app returns HTTP 503 if either is missing. Keep the dashboard service private and use a strong unique password.
+
+For a separate Koyeb Web Service, use the repository branch containing this dashboard, build command `pip install -r requirements.txt`, and run command `uvicorn dashboard:app --host 0.0.0.0 --port 8000`. Set `MONGODB_URI`, `MONGODB_DATABASE`, `DASHBOARD_USERNAME`, and `DASHBOARD_PASSWORD` as service environment variables. Do not put credentials in the repository. The scheduled GitHub Actions worker remains separate and continues to ingest public data and manage paper records.
+
 ## Services
 - GitHub Actions: scheduled scan every five minutes (UTC; schedule delays are possible).
 - MongoDB Atlas: durable candle storage, checkpoints, setup state and trade journal helpers. Add `MONGODB_URI` as a GitHub Actions repository secret to enable persistence.
