@@ -1,6 +1,7 @@
 name: CRT-TBS Paper Scan
 
 on:
+  pull_request:
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -13,9 +14,9 @@ permissions:
   contents: read
 
 jobs:
-  scan:
+  test-and-scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,7 +25,10 @@ jobs:
           cache: pip
       - name: Install dependencies
         run: pip install -r requirements.txt
+      - name: Run unit tests
+        run: pytest -q
       - name: Run public market-data scan
+        if: github.event_name != 'pull_request'
         env:
           BOT_MODE: paper
           DELTA_BASE_URL: ${{ vars.DELTA_BASE_URL || 'https://api.india.delta.exchange' }}
