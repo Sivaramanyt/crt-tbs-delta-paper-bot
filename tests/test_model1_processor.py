@@ -22,7 +22,7 @@ def setup():
 def test_primary_model1_signal_is_candidate_only_and_uses_first_confirmation():
     candles = frame([
         [28_800, 90.5, 92, 89, 91, 1],
-        [29_700, 91, 94, 90.5, 93, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
         [30_600, 93, 95, 92, 94, 1],
     ])
     found = model1_candidates(setup(), candles, candles)
