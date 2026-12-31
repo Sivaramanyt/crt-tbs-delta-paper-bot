@@ -103,3 +103,93 @@ def test_sizing_rejects_risk_currency_mismatch():
         assert "does not match" in str(exc)
     else:
         raise AssertionError("risk currency mismatch must fail closed")
+
+
+from execution.paper_trader import (
+    make_pending_limit_order, evaluate_pending_limit_order,
+)
+
+
+def pending_long_order():
+    candidate = {
+        "signal_candidate_id": "setup-a:signal-a",
+        "setup_id": "setup-a",
+        "symbol": "XRPUSD",
+        "source_timeframe": "15m",
+        "direction": "long",
+        "confirmation_time": 900,
+    }
+    sizing = {
+        "status": "sizing_candidate_only",
+        "entry": "100",
+        "stop": "98",
+        "target": "104",
+        "quantity": "2",
+        "risk_cap": "5",
+        "risk_currency": "USD",
+        "estimated_total_risk": "4",
+        "estimated_margin": "20",
+    }
+    return make_pending_limit_order(candidate, sizing, active_until=4500)
+
+
+def test_option_b_order_stays_pending_until_a_later_candle_touches_entry():
+    order = pending_long_order()
+    untouched = evaluate_pending_limit_order(
+        order, {"time": 1800, "open": 101, "high": 103, "low": 100.5, "close": 102}
+    )
+    assert untouched["status"] == "pending"
+    assert untouched["last_evaluated_candle_time"] == 1800
+    touched = evaluate_pending_limit_order(
+        untouched, {"time": 2700, "open": 101, "high": 103, "low": 99.5, "close": 102}
+    )
+    assert touched["status"] == "filled"
+    assert touched["fill_price"] == "100"
+    assert touched["fill_time"] == 2700
+    assert touched["live_order_placed"] is False
+
+
+def test_pending_order_does_not_fill_on_confirmation_candle():
+    order = pending_long_order()
+    unchanged = evaluate_pending_limit_order(
+        order, {"time": 900, "open": 100, "high": 101, "low": 99, "close": 100}
+    )
+    assert unchanged["status"] == "pending"
+    assert unchanged["last_evaluated_candle_time"] == 900
+
+
+def test_pending_order_rejects_gap_through_stop_before_entry():
+    order = pending_long_order()
+    result = evaluate_pending_limit_order(
+        order, {"time": 1800, "open": 97, "high": 99, "low": 96, "close": 98}
+    )
+    assert result["status"] == "invalidated"
+    assert result["resolution_reason"] == "gap_through_stop"
+
+
+def test_same_candle_entry_and_exit_touch_is_ambiguous_not_a_fill():
+    order = pending_long_order()
+    result = evaluate_pending_limit_order(
+        order, {"time": 1800, "open": 101, "high": 105, "low": 97, "close": 102}
+    )
+    assert result["status"] == "ambiguous_same_candle"
+    assert result["fill_price"] is None
+    assert result["observed_fill_price"] == "100"
+
+
+def test_pending_order_expires_at_end_of_crt_window():
+    order = pending_long_order()
+    result = evaluate_pending_limit_order(
+        order, {"time": 3600, "open": 101, "high": 103, "low": 100.5, "close": 102}
+    )
+    assert result["status"] == "expired"
+    assert result["resolution_reason"] == "crt_window_closed"
+
+
+def test_gap_favorable_to_limit_fills_at_open_if_not_through_stop():
+    order = pending_long_order()
+    result = evaluate_pending_limit_order(
+        order, {"time": 1800, "open": 99, "high": 100, "low": 98.5, "close": 99.5}
+    )
+    assert result["status"] == "filled"
+    assert result["fill_price"] == "99"
