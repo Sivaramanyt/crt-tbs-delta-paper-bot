@@ -13,6 +13,35 @@ from strategy.tbs import detect_tbs
 FOUR_HOURS = 14_400
 
 
+TIMEFRAME_SECONDS = {"15m": 900, "5m": 300}
+
+
+def candles_after_checkpoint(candles, timeframe, active_from, active_until, last_processed_time=None):
+    """Return only the contiguous closed-candle prefix after a setup cursor.
+
+    A missing candle stops advancement; later candles are not silently skipped.
+    The checkpoint stores candle open timestamps.
+    """
+    if timeframe not in TIMEFRAME_SECONDS:
+        raise ValueError("timeframe must be '15m' or '5m'")
+    interval = TIMEFRAME_SECONDS[timeframe]
+    expected = int(active_from) if last_processed_time is None else int(last_processed_time) + interval
+    frame = candles.sort_values("time").drop_duplicates("time")
+    processed = []
+    for row in frame.itertuples(index=False):
+        candle_time = int(row.time)
+        if candle_time < expected:
+            continue
+        if candle_time >= int(active_until):
+            break
+        if candle_time != expected:
+            break
+        processed.append(row._asdict())
+        expected += interval
+    return pd.DataFrame(processed, columns=frame.columns)
+
+
+
 def active_crt_setups(symbol, candles_4h, now_epoch):
     """Return CRTs whose C2 has closed and whose following 4H window is active."""
     if len(candles_4h) < 2:
