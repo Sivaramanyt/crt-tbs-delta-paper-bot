@@ -289,3 +289,33 @@ def test_open_position_ignores_fill_candle_and_duplicate_candles():
         {"time": 1800, "open": 100, "high": 105, "low": 97, "close": 100},
     )
     assert duplicate["status"] == "open"
+
+
+def test_short_pending_limit_fill_creates_open_position():
+    candidate = {
+        "signal_candidate_id": "setup-short:signal",
+        "setup_id": "setup-short",
+        "symbol": "XRPUSD",
+        "source_timeframe": "15m",
+        "direction": "short",
+        "confirmation_time": 900,
+    }
+    sizing = {
+        "status": "sizing_candidate_only",
+        "entry": "100",
+        "stop": "102",
+        "target": "96",
+        "quantity": "2",
+        "risk_cap": "5",
+        "risk_currency": "USD",
+        "estimated_total_risk": "4",
+        "estimated_margin": "20",
+        "contract_value": "1",
+        "taker_fee_rate": "0.001",
+    }
+    order = make_pending_limit_order(candidate, sizing, active_until=4500)
+    result = evaluate_pending_limit_order(
+        order, {"time": 1800, "open": 99, "high": 101, "low": 98, "close": 100}
+    )
+    assert result["status"] == "open"
+    assert result["fill_price"] == "100"
