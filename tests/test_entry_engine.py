@@ -53,3 +53,32 @@ def test_one_entry_only():
     assert state.fallback2_confirmed(
         bullish_tbs(20), candle(21, 91, 93, 90.5, 92.5)
     ) is None
+
+def test_entry_state_round_trip_preserves_primary_tbs_and_progress():
+    from strategy.entry_engine import EntryState
+
+    original = EntryState("setup-roundtrip", "long")
+    tbs = bullish_tbs(time=900)
+    assert original.record_15m_tbs(tbs)
+    restored = EntryState.from_document(original.to_document())
+
+    assert restored.setup_id == original.setup_id
+    assert restored.direction == "long"
+    assert restored.stage == "15m_primary"
+    assert restored.fifteen_tbs == tbs
+    assert restored.events == ["15m_tbs_marked"]
+    assert not restored.traded
+
+
+def test_entry_state_round_trip_preserves_completed_signal():
+    from strategy.entry_engine import EntryState
+
+    original = EntryState("setup-completed", "long")
+    assert original.record_15m_tbs(bullish_tbs())
+    signal = original.primary_confirmed(candle(11, 91, 93, 90.5, 92.5))
+    assert signal is not None
+
+    restored = EntryState.from_document(original.to_document())
+    assert restored.stage == "completed"
+    assert restored.traded
+    assert restored.signal == signal
