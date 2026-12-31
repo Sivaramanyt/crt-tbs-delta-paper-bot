@@ -10,13 +10,15 @@ A new standalone research and paper-trading project for Delta Exchange India.
 
 BTCUSD is an optional SMT reference only. SMT must never block an otherwise valid setup.
 
-## Entry sequence
+## Intended entry sequence
 1. Confirm 4H CRT from two fully closed candles (C1 and C2).
-2. Require valid 4H key-level confluence.
+2. Annotate the CRT with pre-existing 4H key-level confluence. The current detector records confluence as information; it does not yet enforce confluence as a trade gate.
 3. 15M is the primary TBS + Model #1 entry timeframe.
 4. If the 15M entry is missed, 5M Option 1 reuses the same 15M TBS High/Low for confirmation.
 5. If Option 1 is also missed, 5M Option 2 requires a fresh 5M TBS + its own Model #1 confirmation.
 6. Maximum one paper trade per symbol per CRT setup.
+
+The exact screenshot-level Model #1 and TBS candle rules remain provisional and must be verified before strategy validation.
 
 ## Safety
 - This release is paper-only. BOT_MODE other than paper is rejected.
@@ -27,14 +29,21 @@ BTCUSD is an optional SMT reference only. SMT must never block an otherwise vali
 - Skip if sizing violates the risk cap or if target geometry is below 2R.
 - Only closed candles may be used. Do not inspect a forming candle for a signal.
 
+## Current implementation status
+- Public Delta product metadata and historical candle reads.
+- 4H, 15M and 5M closed-candle ingestion, oldest-first ordering, and API pagination.
+- Rolling 48-hour re-fetch to repair short data gaps.
+- MongoDB idempotent candle storage and ingestion checkpoints when MONGODB_URI is configured.
+- Initial 4H CRT detector, key-level annotation, and 15M → 5M fallback state machine.
+- Basic paper-trade geometry validation and trade-journal storage helpers.
+
+The scheduled scanner currently ingests and stores market data; it does **not yet** run the complete strategy over every unprocessed candle, create paper positions from signals, or maintain a fully reconciled open/closed trade journal. Tick/contract-aware sizing, exact TBS/MSS rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
+
 ## Services
 - GitHub Actions: scheduled scan every five minutes (UTC; schedule delays are possible).
-- MongoDB Atlas: durable setup state and trade journal.
+- MongoDB Atlas: durable candle storage, checkpoints, setup state and trade journal helpers. Add `MONGODB_URI` as a GitHub Actions repository secret to enable persistence.
 - Vercel: interactive dashboard (subsequent phase).
 - Koyeb: optional API host (subsequent phase).
 - Telegram: paper alerts (subsequent phase).
-
-## Current implementation status
-This is an initial foundation, not a validated complete strategy. Key-level confluence, exact TBS candle rules, MSS, tick/contract-aware sizing, chart API, dashboard, and full end-to-end journaling are follow-up phases.
 
 Never enable live trading based on this scaffold. Validate strategy logic, data integrity, risk sizing, and paper results before considering Testnet.
