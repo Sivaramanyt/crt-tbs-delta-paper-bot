@@ -237,7 +237,7 @@ class Store:
         limit = max(1, min(int(limit), 500))
         pending = list(self.db.paper_orders.find(
             {"status": "pending"}, {"_id": 0}
-        ).sort("created_at", -1).limit(limit))
+        ).sort("confirmation_time", -1).limit(limit))
         opened = list(self.db.paper_orders.find(
             {"status": "open"}, {"_id": 0}
         ).sort("fill_time", -1).limit(limit))
@@ -248,7 +248,13 @@ class Store:
             {}, {"_id": 0}
         ).sort("closed_at", -1).limit(limit))
         totals = {}
-        for trade in closed:
+        # Aggregate across the full journal, not only the latest 200 rows shown
+        # in the table, so headline realized PnL remains a lifetime total.
+        all_trades = self.db.trades.find(
+            {}, {"_id": 0, "pnl_currency": 1, "net_pnl": 1,
+                 "gross_pnl": 1, "total_fees": 1}
+        )
+        for trade in all_trades:
             currency = str(trade.get("pnl_currency") or "UNKNOWN")
             row = totals.setdefault(currency, {
                 "trades": 0, "wins": 0, "losses": 0,
