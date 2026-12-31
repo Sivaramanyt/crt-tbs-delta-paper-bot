@@ -95,6 +95,8 @@ def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min
     found = []
     rows = tbs_frame.sort_values("time").drop_duplicates("time")
     for row in rows.itertuples(index=False):
+        if not setup["active_from"] <= int(row.time) < setup["active_until"]:
+            continue
         tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
         if tbs is None:
             continue
