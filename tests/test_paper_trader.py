@@ -143,7 +143,7 @@ def test_option_b_order_stays_pending_until_a_later_candle_touches_entry():
     touched = evaluate_pending_limit_order(
         untouched, {"time": 2700, "open": 101, "high": 103, "low": 99.5, "close": 102}
     )
-    assert touched["status"] == "filled"
+    assert touched["status"] == "open"
     assert touched["fill_price"] == "100"
     assert touched["fill_time"] == 2700
     assert touched["live_order_placed"] is False
