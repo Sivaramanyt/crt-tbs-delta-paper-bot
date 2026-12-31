@@ -17,6 +17,7 @@ class FakeStore:
             "crt_setups": [{"symbol": "XAUTUSD", "direction": "short"}],
             "tbs_candidates": [{"symbol": "XAUTUSD", "timeframe": "15m"}],
             "model1_candidates": [{"symbol": "XAUTUSD", "rr": 2.5}],
+            "model1_diagnostics": [{"symbol": "XAUTUSD", "reason": "no_close_beyond_tbs_extreme"}],
             "sizing_candidates": [{"symbol": "XAUTUSD", "paper_position_created": False}],
             "summary": {
                 "crt_setup_count": 1, "tbs_candidate_count": 1,
@@ -38,6 +39,7 @@ def test_dashboard_data_exposes_all_paper_sections():
     assert payload["crt_setups"][0]["direction"] == "short"
     assert payload["tbs_candidates"][0]["timeframe"] == "15m"
     assert payload["model1_candidates"][0]["rr"] == 2.5
+    assert payload["model1_diagnostics"][0]["reason"] == "no_close_beyond_tbs_extreme"
     assert payload["sizing_candidates"][0]["paper_position_created"] is False
     assert payload["summary"]["crt_setup_count"] == 1
     assert payload["summary"]["tbs_candidate_count"] == 1
