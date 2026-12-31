@@ -161,3 +161,56 @@ def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min
             # First valid primary signal in candle order wins this CRT.
             return found
     return found
+
+def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min_rr=2.0):
+    """Explain the primary 15M Model #1 outcome without changing signal logic."""
+    from strategy.tbs import detect_tbs
+    if timeframe != "15m":
+        raise ValueError("Diagnostics currently evaluate only the 15m primary setup")
+    if tbs_frame.empty:
+        return None
+    row = tbs_frame.sort_values("time").iloc[0]
+    tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
+    if tbs is None:
+        return None
+    later = [
+        candle for candle in confirmation_frame.sort_values("time").drop_duplicates("time").itertuples(index=False)
+        if tbs.time < int(candle.time) < int(setup["active_until"])
+    ]
+    base = {
+        "setup_id": setup["setup_id"], "symbol": setup["symbol"],
+        "source_timeframe": "15m", "tbs_time": int(tbs.time),
+        "direction": tbs.direction, "tbs_high": float(tbs.high),
+        "tbs_low": float(tbs.low),
+        "crt_target": float(tbs.crt_low if tbs.direction == "short" else tbs.crt_high),
+        "confirmation_candles_evaluated": len(later),
+        "min_rr_required": float(min_rr),
+        "five_minute_fallback_status": "not_enabled",
+    }
+    if not later:
+        return {**base, "status": "waiting", "reason": "no_later_closed_15m_candle"}
+    breakout = []
+    for candle in later:
+        close = float(candle.close)
+        if (tbs.direction == "short" and close >= tbs.low) or (tbs.direction == "long" and close <= tbs.high):
+            continue
+        if tbs.direction == "short":
+            risk, reward = tbs.high - close, close - tbs.crt_low
+        else:
+            risk, reward = close - tbs.low, tbs.crt_high - close
+        if risk > 0 and reward > 0:
+            breakout.append({"time": int(candle.time), "close": close, "rr": reward / risk})
+    if not breakout:
+        return {**base, "status": "rejected", "reason": "no_close_beyond_tbs_extreme",
+                "best_confirmation_close": None, "best_rr": None}
+    best = max(breakout, key=lambda item: item["rr"])
+    qualified = [item for item in breakout if item["rr"] >= min_rr]
+    if qualified:
+        best = max(qualified, key=lambda item: item["rr"])
+        status, reason = "qualified", "confirmation_and_minimum_rr_passed"
+    else:
+        status, reason = "rejected", "reward_risk_below_minimum"
+    return {**base, "status": status, "reason": reason,
+            "best_confirmation_time": best["time"],
+            "best_confirmation_close": best["close"],
+            "best_rr": round(float(best["rr"]), 6)}
