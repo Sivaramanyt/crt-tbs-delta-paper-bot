@@ -93,6 +93,25 @@ class Store:
             {"$set": fields},
         )
 
+    def open_paper_positions_for_symbol(self, symbol):
+        return list(self.db.paper_orders.find(
+            {"symbol": symbol, "status": "open"}, {"_id": 0}
+        ))
+
+    def update_open_position(self, order_id, expected_last_time, updated_position):
+        fields = {
+            key: value for key, value in updated_position.items()
+            if key not in ("_id", "order_id", "setup_id")
+        }
+        return self.db.paper_orders.update_one(
+            {
+                "order_id": order_id,
+                "status": "open",
+                "last_evaluated_candle_time": int(expected_last_time),
+            },
+            {"$set": fields},
+        )
+
     def pending_paper_orders_for_symbol(self, symbol):
         return list(self.db.paper_orders.find(
             {"symbol": symbol, "status": "pending"}, {"_id": 0}
