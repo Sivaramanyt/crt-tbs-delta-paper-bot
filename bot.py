@@ -288,6 +288,46 @@ def main():
                     setup["confluence_valid"],
                 )
 
+            # A setup disappears from active_crt_setups at active_until.
+            # Reconcile pending orders independently so they cannot remain
+            # pending forever after the CRT window has closed.
+            for pending in store.pending_paper_orders_for_symbol(symbol):
+                if now < int(pending["active_until"]):
+                    continue
+                start_after_confirmation = int(pending["confirmation_time"]) + 900
+                expiry_candles = pd.DataFrame(store.candles_between(
+                    symbol, "15m", start_after_confirmation, int(pending["active_until"])
+                ))
+                if expiry_candles.empty:
+                    continue
+                contiguous = candles_after_checkpoint(
+                    expiry_candles, "15m", start_after_confirmation,
+                    int(pending["active_until"]),
+                    int(pending["last_evaluated_candle_time"]),
+                )
+                current_order = pending
+                for candle_row in contiguous.itertuples(index=False):
+                    advanced = evaluate_pending_limit_order(
+                        current_order, candle_row._asdict()
+                    )
+                    expected_time = int(current_order["last_evaluated_candle_time"])
+                    saved = store.update_pending_order(
+                        current_order["order_id"], expected_time, advanced
+                    )
+                    if saved.modified_count != 1:
+                        refreshed = store.paper_order(current_order["order_id"])
+                        if refreshed:
+                            current_order = refreshed
+                        break
+                    current_order = advanced
+                    log.info(
+                        "%s expired-window paper order %s -> %s at candle %s",
+                        symbol, current_order["order_id"], current_order["status"],
+                        int(candle_row.time),
+                    )
+                    if current_order["status"] != "pending":
+                        break
+
         log.info(
             "Scan complete. mode=%s; TBS candidates are journaled for review; "
             "no paper entries or live orders were created.",
