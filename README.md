@@ -36,9 +36,10 @@ The exact screenshot-level Model #1 and TBS candle rules remain provisional and 
 - MongoDB idempotent candle storage and ingestion checkpoints when MONGODB_URI is configured.
 - Initial 4H CRT detector, key-level annotation, and 15M → 5M fallback state machine.
 - Active-window CRT scanning and idempotent journaling of 15M/5M TBS candidates.
+- Provisional 15M primary Model #1 close-confirmation candidates, stored separately with duplicate protection and explicit review-only status.
 - Basic paper-trade geometry validation and trade-journal storage helpers.
 
-The scheduled scanner currently ingests and stores market data; it does **not yet** run the complete strategy over every unprocessed candle, create paper positions from signals, or maintain a fully reconciled open/closed trade journal. Tick/contract-aware sizing, exact TBS/MSS rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
+The scanner journals first-pass 15M Model #1 signal candidates using the provisional close-beyond-TBS-extreme rule and a minimum 2R geometry check. These are **not fills or paper positions**. The 5M fallback sequence is not automated yet; missed-entry timing must be confirmed before enabling it. The scanner still does **not** process every unprocessed candle from a durable strategy cursor, create paper positions, or maintain a reconciled open/closed trade lifecycle. Tick/contract-aware sizing, exact screenshot-level TBS/Model #1 rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
 
 ## Services
 - GitHub Actions: scheduled scan every five minutes (UTC; schedule delays are possible).
