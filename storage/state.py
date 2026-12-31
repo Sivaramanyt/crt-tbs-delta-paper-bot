@@ -247,6 +247,21 @@ class Store:
         closed = list(self.db.trades.find(
             {}, {"_id": 0}
         ).sort("closed_at", -1).limit(limit))
+        # Strategy observations are separate from paper orders: a detected
+        # setup or signal is not a trade and must never inflate trade counts.
+        setups = list(self.db.setups.find(
+            {}, {"_id": 0}
+        ).sort("active_from", -1).limit(limit))
+        tbs_candidates = list(self.db.tbs_candidates.find(
+            {}, {"_id": 0}
+        ).sort("time", -1).limit(limit))
+        signal_candidates = list(self.db.signal_candidates.find(
+            {}, {"_id": 0}
+        ).sort("confirmation_time", -1).limit(limit))
+        sizing_candidates = list(self.db.sizing_candidates.find(
+            {}, {"_id": 0}
+        ).sort("confirmation_time", -1).limit(limit))
+
         totals = {}
         # Aggregate across the full journal, not only the latest 200 rows shown
         # in the table, so headline realized PnL remains a lifetime total.
@@ -272,7 +287,15 @@ class Store:
             "open_positions": opened,
             "closed_trades": closed,
             "manual_review": manual_review,
+            "crt_setups": setups,
+            "tbs_candidates": tbs_candidates,
+            "model1_candidates": signal_candidates,
+            "sizing_candidates": sizing_candidates,
             "summary": {
+                "crt_setup_count": self.db.setups.count_documents({}),
+                "tbs_candidate_count": self.db.tbs_candidates.count_documents({}),
+                "model1_candidate_count": self.db.signal_candidates.count_documents({}),
+                "sizing_candidate_count": self.db.sizing_candidates.count_documents({}),
                 "pending_count": self.db.paper_orders.count_documents({"status": "pending"}),
                 "open_count": self.db.paper_orders.count_documents({"status": "open"}),
                 "closed_count": self.db.trades.count_documents({}),
