@@ -147,3 +147,121 @@ def size_paper_trade(signal, product, risk_budget, leverage, risk_currency="USD"
             "size_step": str(step),
             "min_size": str(minimum),
         }
+
+
+def make_pending_limit_order(signal_candidate, sizing, active_until, timeframe_seconds=900):
+    """Build a simulated limit order that can fill only on a later closed candle."""
+    if sizing.get("status") != "sizing_candidate_only":
+        raise ValueError("A valid sizing preview is required before creating a paper order")
+    direction = signal_candidate["direction"]
+    if direction not in ("long", "short"):
+        raise ValueError("Invalid order direction")
+    return {
+        "order_id": signal_candidate["signal_candidate_id"] + ":paper-limit",
+        "setup_id": signal_candidate["setup_id"],
+        "signal_candidate_id": signal_candidate["signal_candidate_id"],
+        "symbol": signal_candidate["symbol"],
+        "timeframe": signal_candidate.get("source_timeframe", "15m"),
+        "direction": direction,
+        "order_type": "limit_touch",
+        "entry_price": str(sizing["entry"]),
+        "stop_price": str(sizing["stop"]),
+        "target_price": str(sizing["target"]),
+        "quantity": str(sizing["quantity"]),
+        "risk_cap": str(sizing["risk_cap"]),
+        "risk_currency": sizing["risk_currency"],
+        "estimated_total_risk": str(sizing["estimated_total_risk"]),
+        "estimated_margin": str(sizing["estimated_margin"]),
+        "confirmation_time": int(signal_candidate["confirmation_time"]),
+        "active_until": int(active_until),
+        "timeframe_seconds": int(timeframe_seconds),
+        "last_evaluated_candle_time": int(signal_candidate["confirmation_time"]),
+        "status": "pending",
+        "fill_price": None,
+        "fill_time": None,
+        "resolution_reason": None,
+        "paper_only": True,
+        "live_order_placed": False,
+    }
+
+
+def evaluate_pending_limit_order(order, candle):
+    """Advance a pending limit order using one fully closed candle.
+
+    A later candle must touch the limit. If the same candle also touches the
+    stop or target, intrabar ordering is unknowable, so the result is marked
+    ambiguous and is not counted as a fill. A gap through the stop invalidates
+    the order rather than inventing a fill.
+    """
+    if order.get("status") != "pending":
+        return dict(order)
+    result = dict(order)
+    candle_time = int(candle["time"])
+    if candle_time <= int(order["last_evaluated_candle_time"]):
+        return result
+    if candle_time >= int(order["active_until"]):
+        result.update(
+            status="expired",
+            resolution_reason="crt_window_closed",
+            last_evaluated_candle_time=candle_time,
+        )
+        return result
+
+    entry = _decimal(order["entry_price"], "entry_price")
+    stop = _decimal(order["stop_price"], "stop_price")
+    target = _decimal(order["target_price"], "target_price")
+    open_price = _decimal(candle["open"], "candle_open")
+    high = _decimal(candle["high"], "candle_high")
+    low = _decimal(candle["low"], "candle_low")
+    if high < low or not low <= open_price <= high:
+        raise ValueError("Invalid candle OHLC geometry")
+
+    result["last_evaluated_candle_time"] = candle_time
+    direction = order["direction"]
+    if direction == "long":
+        if open_price <= stop:
+            result.update(status="invalidated", resolution_reason="gap_through_stop")
+        elif low <= entry:
+            fill_price = min(open_price, entry)
+            if low <= stop or high >= target:
+                result.update(
+                    status="ambiguous_same_candle",
+                    resolution_reason="entry_and_exit_level_touched_in_same_candle",
+                    observed_fill_price=str(fill_price),
+                    observed_fill_time=candle_time,
+                )
+            else:
+                result.update(
+                    status="filled",
+                    fill_price=str(fill_price),
+                    fill_time=candle_time,
+                    resolution_reason="later_candle_touched_limit",
+                )
+    elif direction == "short":
+        if open_price >= stop:
+            result.update(status="invalidated", resolution_reason="gap_through_stop")
+        elif high >= entry:
+            fill_price = max(open_price, entry)
+            if high >= stop or low <= target:
+                result.update(
+                    status="ambiguous_same_candle",
+                    resolution_reason="entry_and_exit_level_touched_in_same_candle",
+                    observed_fill_price=str(fill_price),
+                    observed_fill_time=candle_time,
+                )
+            else:
+                result.update(
+                    status="filled",
+                    fill_price=str(fill_price),
+                    fill_time=candle_time,
+                    resolution_reason="later_candle_touched_limit",
+                )
+    else:
+        raise ValueError("Invalid pending order direction")
+
+    # The final candle in the active window is eligible for a touch before expiry.
+    if result["status"] == "pending" and (
+        candle_time + int(order["timeframe_seconds"]) >= int(order["active_until"])
+    ):
+        result.update(status="expired", resolution_reason="crt_window_closed")
+    return result
