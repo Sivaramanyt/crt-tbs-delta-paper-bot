@@ -9,7 +9,6 @@ from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
 from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, candles_after_checkpoint
-from strategy.entry_engine import EntryState
 from strategy.tbs import TBSSetup
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
