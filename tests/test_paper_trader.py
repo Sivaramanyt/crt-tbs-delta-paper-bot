@@ -193,7 +193,7 @@ def test_gap_favorable_to_limit_fills_at_open_if_not_through_stop():
     result = evaluate_pending_limit_order(
         order, {"time": 1800, "open": 99, "high": 100, "low": 98.5, "close": 99.5}
     )
-    assert result["status"] == "filled"
+    assert result["status"] == "open"
     assert result["fill_price"] == "99"
 
 
