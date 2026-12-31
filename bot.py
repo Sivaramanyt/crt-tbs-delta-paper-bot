@@ -329,8 +329,8 @@ def main():
                         break
 
         log.info(
-            "Scan complete. mode=%s; TBS candidates are journaled for review; "
-            "no paper entries or live orders were created.",
+            "Scan complete. mode=%s; TBS and pending paper orders were journaled; "
+            "no live orders or exchange order calls were made.",
             settings.mode,
         )
     finally:
