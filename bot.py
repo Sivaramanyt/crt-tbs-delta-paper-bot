@@ -195,7 +195,7 @@ def main():
                             "contract_value", "contract_unit_currency", "tick_size",
                             "taker_commission_rate", "maker_commission_rate",
                             "position_size_limit", "state", "trading_status",
-                            "is_quanto",
+                            "is_quanto", "settling_asset",
                         )
                     }
                     try:
@@ -216,7 +216,7 @@ def main():
                         log.info(
                             "%s paper sizing preview: qty=%s estimated_risk=%s %s",
                             symbol, sizing["quantity"], sizing["estimated_total_risk"],
-                            "USD",
+                            sizing["risk_currency"],
                         )
                     except ValueError as exc:
                         sizing = {"status": "rejected", "reason": str(exc)}
