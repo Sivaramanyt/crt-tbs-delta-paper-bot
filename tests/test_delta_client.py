@@ -64,3 +64,17 @@ def test_invalid_resolution_is_rejected():
         assert "Unsupported resolution" in str(exc)
     else:
         raise AssertionError("unsupported resolution should fail")
+
+
+
+def test_long_range_is_paged_and_boundary_candles_are_kept_once():
+    session = FakeSession([
+        {"success": True, "result": [candle(599400)]},
+        {"success": True, "result": [candle(599700), candle(599400)]},
+    ])
+    client = DeltaPublicClient("https://api.india.delta.exchange", session=session)
+
+    result = client.candles("XRPUSD", "5m", 0, 600000)
+
+    assert len(session.calls) == 2
+    assert [row["time"] for row in result] == [599400, 599700]
