@@ -1,5 +1,5 @@
 """One-entry-per-CRT state machine: 15M, then two ordered 5M fallbacks."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from strategy.tbs import Model1Signal, TBSSetup, model1_confirmation
 
 
@@ -16,6 +16,35 @@ class EntryState:
     def __post_init__(self):
         if self.direction not in ("long", "short"):
             raise ValueError("direction must be 'long' or 'short'")
+        if self.stage not in ("15m_primary", "5m_fallback_1", "5m_fallback_2", "completed"):
+            raise ValueError("invalid entry stage")
+        if self.traded and self.stage != "completed":
+            raise ValueError("traded state must be completed")
+
+    def to_document(self):
+        return {
+            "setup_id": self.setup_id,
+            "direction": self.direction,
+            "stage": self.stage,
+            "fifteen_tbs": asdict(self.fifteen_tbs) if self.fifteen_tbs else None,
+            "traded": self.traded,
+            "events": list(self.events),
+            "signal": asdict(self.signal) if self.signal else None,
+        }
+
+    @classmethod
+    def from_document(cls, document):
+        tbs = document.get("fifteen_tbs")
+        signal = document.get("signal")
+        return cls(
+            setup_id=document["setup_id"],
+            direction=document["direction"],
+            stage=document.get("stage", "15m_primary"),
+            fifteen_tbs=TBSSetup(**tbs) if tbs else None,
+            traded=bool(document.get("traded", False)),
+            events=list(document.get("events", [])),
+            signal=Model1Signal(**signal) if signal else None,
+        )
 
     def _finish(self, signal, event):
         if self.traded or signal is None:
@@ -27,7 +56,7 @@ class EntryState:
         return signal
 
     def record_15m_tbs(self, tbs):
-        if self.traded or self.stage != "15m_primary":
+        if self.traded or self.stage != "15m_primary" or self.fifteen_tbs is not None:
             return False
         if tbs.direction != self.direction:
             return False
