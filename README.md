@@ -1,6 +1,6 @@
 # CRT-TBS Delta Paper Trading Bot
 
-A research and paper-trading system for Delta Exchange India. This repository starts in **paper-only mode**. It does not submit real orders.
+A new standalone research and paper-trading project for Delta Exchange India.
 
 ## Initial markets
 - XRPUSD
@@ -8,43 +8,33 @@ A research and paper-trading system for Delta Exchange India. This repository st
 - DOGEUSD
 - LINKUSD
 
-BTCUSD is a reference market for optional SMT analysis, not an entry market. XAUT SMT may optionally use SI=F as an external reference; it is informational only.
+BTCUSD is an optional SMT reference only. SMT must never block an otherwise valid setup.
 
-## Strategy sequence
-1. Confirm a 4H CRT using two fully closed candles (C1 then C2).
-2. Require a valid 4H key-level confluence.
-3. During the next valid CRT window, monitor 15M for TBS and Model #1 confirmation.
-4. If the 15M entry is missed, first monitor the **same 15M TBS high/low** on 5M (fallback Option 1).
-5. If Option 1 is also missed, look for a **fresh 5M TBS + Model #1** (fallback Option 2).
-6. Maximum one paper trade per symbol per CRT setup. Expired/invalid setups cannot trigger entries.
+## Entry sequence
+1. Confirm 4H CRT from two fully closed candles (C1 and C2).
+2. Require valid 4H key-level confluence.
+3. 15M is the primary TBS + Model #1 entry timeframe.
+4. If the 15M entry is missed, 5M Option 1 reuses the same 15M TBS High/Low for confirmation.
+5. If Option 1 is also missed, 5M Option 2 requires a fresh 5M TBS + its own Model #1 confirmation.
+6. Maximum one paper trade per symbol per CRT setup.
 
 ## Safety
-- `BOT_MODE=paper` is the only supported mode in this initial release.
-- No Delta private API credentials are required or read by the paper executor.
-- No live order placement implementation is included.
-- Risk defaults are simulation settings only: USD 2 risk and 10x leverage.
-- Leverage affects simulated margin, not the dollar risk budget.
-- If contract metadata/minimum size makes risk exceed the configured budget, skip the trade.
-- If a valid CRT-boundary target cannot provide at least 2R, skip rather than inventing a farther target.
-- All decisions must use closed candles only. The latest forming candle must never be used.
+- This release is paper-only. BOT_MODE other than paper is rejected.
+- No Delta private API or order-placement methods are implemented.
+- No production trading keys are needed.
+- Risk defaults are simulation settings: USD 2 per trade and 10x leverage.
+- Leverage affects simulated margin, not dollar risk.
+- Skip if sizing violates the risk cap or if target geometry is below 2R.
+- Only closed candles may be used. Do not inspect a forming candle for a signal.
 
-## Deployment architecture
-- GitHub Actions: scheduled scan every five minutes (UTC cron; runner delays are possible).
-- MongoDB Atlas: durable bot state, setup state, and trade journal.
-- Vercel: dashboard frontend.
-- Koyeb: optional API service if a persistent backend is needed.
-- Telegram: paper setup/trade notifications.
+## Services
+- GitHub Actions: scheduled scan every five minutes (UTC; schedule delays are possible).
+- MongoDB Atlas: durable setup state and trade journal.
+- Vercel: interactive dashboard (subsequent phase).
+- Koyeb: optional API host (subsequent phase).
+- Telegram: paper alerts (subsequent phase).
 
-Only one scheduler should be active to avoid duplicate scans. The workflow uses concurrency protection and a MongoDB-backed idempotency key.
+## Current implementation status
+This is an initial foundation, not a validated complete strategy. Key-level confluence, exact TBS candle rules, MSS, tick/contract-aware sizing, chart API, dashboard, and full end-to-end journaling are follow-up phases.
 
-## Configuration
-See `.env.example`. Secrets belong in GitHub Actions Secrets or the hosting provider's secret manager, never in source control.
-
-## Development status
-This is the initial project scaffold. Strategy rules, Delta public market-data adapter, chart API, dashboard, and deployment workflows are added and tested in subsequent commits. Do not interpret scaffold status as a validated trading strategy.
-
-## Validation before any future Testnet phase
-- Unit tests for candle closure, CRT, key levels, TBS, fallback order, risk sizing, and idempotency.
-- Replay tests using historical candles without lookahead.
-- Paper operation with real-time data and journal review.
-- Testnet must be a separately approved later phase; production trading remains out of scope.
+Never enable live trading based on this scaffold. Validate strategy logic, data integrity, risk sizing, and paper results before considering Testnet.
