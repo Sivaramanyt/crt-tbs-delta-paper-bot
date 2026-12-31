@@ -80,7 +80,7 @@ def tbs_candidates(setup, candles, timeframe):
 
 
 def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min_rr=2.0):
-    """Journal the first qualifying Model #1 close after each TBS.
+    """Journal only the earliest qualifying primary Model #1 signal per CRT setup.
 
     Review-only candidates; no fills or positions. The close-beyond-extreme
     rule is provisional pending screenshot verification. No 5M fallback.
@@ -124,7 +124,9 @@ def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min
                 "reward_per_unit": signal.reward_per_unit,
                 "rr": signal.rr,
                 "status": "signal_candidate_only",
+                "entry_stage": "15m_primary",
                 "rule_version": "provisional_close_beyond_tbs_extreme_v1",
             })
-            break
+            # First valid primary signal in candle order wins this CRT.
+            return found
     return found
