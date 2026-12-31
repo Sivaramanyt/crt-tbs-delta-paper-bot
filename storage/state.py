@@ -12,6 +12,7 @@ class Store:
         self.db.trades.create_index([("trade_id", ASCENDING)], unique=True)
         self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
+        self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -40,8 +41,9 @@ class Store:
         )
 
     def save_signal_candidate_once(self, candidate):
+        # One persisted primary signal candidate at most for each CRT setup.
         return self.db.signal_candidates.update_one(
-            {"signal_candidate_id": candidate["signal_candidate_id"]},
+            {"setup_id": candidate["setup_id"]},
             {"$setOnInsert": candidate},
             upsert=True,
         )
