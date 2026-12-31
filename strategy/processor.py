@@ -25,6 +25,8 @@ def candles_after_checkpoint(candles, timeframe, active_from, active_until, last
     if timeframe not in TIMEFRAME_SECONDS:
         raise ValueError("timeframe must be '15m' or '5m'")
     interval = TIMEFRAME_SECONDS[timeframe]
+    if candles.empty:
+        return pd.DataFrame(columns=candles.columns)
     expected = int(active_from) if last_processed_time is None else int(last_processed_time) + interval
     frame = candles.sort_values("time").drop_duplicates("time")
     processed = []
