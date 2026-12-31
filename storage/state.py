@@ -10,6 +10,7 @@ class Store:
         self.db = self.client[database]
         self.db.setups.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.trades.create_index([("trade_id", ASCENDING)], unique=True)
+        self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -30,6 +31,13 @@ class Store:
     def setup_exists(self, setup_id):
         return self.db.setups.find_one({"setup_id": setup_id}, {"_id": 1}) is not None
 
+    def save_tbs_candidate_once(self, candidate):
+        return self.db.tbs_candidates.update_one(
+            {"candidate_id": candidate["candidate_id"]},
+            {"$setOnInsert": candidate},
+            upsert=True,
+        )
+
     def save_trade_once(self, trade_id, document):
         return self.db.trades.update_one(
             {"trade_id": trade_id},
@@ -38,7 +46,6 @@ class Store:
         )
 
     def save_candles_once(self, symbol, timeframe, candles):
-        """Insert candles idempotently; return number newly inserted."""
         if not candles:
             return 0
         operations = [
@@ -55,6 +62,18 @@ class Store:
         ]
         result = self.db.candles.bulk_write(operations, ordered=False)
         return result.upserted_count
+
+    def candles_between(self, symbol, timeframe, start, end):
+        return list(
+            self.db.candles.find(
+                {
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    "time": {"$gte": int(start), "$lt": int(end)},
+                },
+                {"_id": 0},
+            ).sort("time", ASCENDING)
+        )
 
     def latest_candle_time(self, symbol, timeframe):
         row = self.db.candles.find_one(
