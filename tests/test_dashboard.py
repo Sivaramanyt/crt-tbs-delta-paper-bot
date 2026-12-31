@@ -14,7 +14,13 @@ class FakeStore:
                 "symbol": "XRPUSD", "net_pnl": 1.25, "pnl_currency": "USD"
             }],
             "manual_review": [{"symbol": "ADAUSD", "status": "manual_review"}],
+            "crt_setups": [{"symbol": "XAUTUSD", "direction": "short"}],
+            "tbs_candidates": [{"symbol": "XAUTUSD", "timeframe": "15m"}],
+            "model1_candidates": [{"symbol": "XAUTUSD", "rr": 2.5}],
+            "sizing_candidates": [{"symbol": "XAUTUSD", "paper_position_created": False}],
             "summary": {
+                "crt_setup_count": 1, "tbs_candidate_count": 1,
+                "model1_candidate_count": 1, "sizing_candidate_count": 1,
                 "pending_count": 1, "open_count": 1, "closed_count": 1,
                 "manual_review_count": 1, "pnl_by_currency": {
                     "USD": {"trades": 1, "net_pnl": 1.25}
@@ -29,6 +35,14 @@ def test_dashboard_data_exposes_all_paper_sections():
     assert payload["open_positions"][0]["symbol"] == "LINKUSD"
     assert payload["closed_trades"][0]["net_pnl"] == 1.25
     assert payload["manual_review"][0]["status"] == "manual_review"
+    assert payload["crt_setups"][0]["direction"] == "short"
+    assert payload["tbs_candidates"][0]["timeframe"] == "15m"
+    assert payload["model1_candidates"][0]["rr"] == 2.5
+    assert payload["sizing_candidates"][0]["paper_position_created"] is False
+    assert payload["summary"]["crt_setup_count"] == 1
+    assert payload["summary"]["tbs_candidate_count"] == 1
+    assert payload["summary"]["model1_candidate_count"] == 1
+    assert payload["summary"]["sizing_candidate_count"] == 1
     assert payload["summary"]["pnl_by_currency"]["USD"]["net_pnl"] == 1.25
 
 
