@@ -33,7 +33,7 @@ VANILLA_PRODUCT = {
 def test_contract_aware_sizing_includes_round_trip_taker_fees_and_margin():
     plan = size_paper_trade(
         {"direction": "long", "entry": "100", "stop": "99", "target": "102"},
-        VANILLA_PRODUCT, risk_usd="0.01", leverage="10",
+        VANILLA_PRODUCT, risk_budget="0.01", leverage="10",
     )
     assert plan["status"] == "sizing_candidate_only"
     assert plan["quantity"] == "9"
@@ -48,7 +48,7 @@ def test_contract_aware_sizing_includes_round_trip_taker_fees_and_margin():
 def test_sizing_rounds_prices_adversely_to_product_tick():
     plan = size_paper_trade(
         {"direction": "long", "entry": "100.1", "stop": "99.9", "target": "102.9"},
-        VANILLA_PRODUCT, risk_usd="0.01", leverage="10",
+        VANILLA_PRODUCT, risk_budget="0.01", leverage="10",
     )
     assert plan["entry"] == "100.5"
     assert plan["stop"] == "99.5"
