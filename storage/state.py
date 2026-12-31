@@ -13,6 +13,7 @@ class Store:
         self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
+        self.db.entry_states.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -47,6 +48,50 @@ class Store:
             {"$setOnInsert": candidate},
             upsert=True,
         )
+
+    def get_or_create_entry_state(self, setup_id, direction):
+        from strategy.entry_engine import EntryState
+
+        self.db.entry_states.update_one(
+            {"setup_id": setup_id},
+            {"$setOnInsert": EntryState(setup_id, direction).to_document()},
+            upsert=True,
+        )
+        document = self.db.entry_states.find_one({"setup_id": setup_id}, {"_id": 0})
+        if document["direction"] != direction:
+            raise ValueError("Persisted entry-state direction conflicts with CRT setup")
+        return EntryState.from_document(document)
+
+    def save_entry_state_event(self, state, event_id, event_type, event_time, details=None):
+        """Atomically persist a state snapshot and one idempotent event."""
+        snapshot = state.to_document()
+        result = self.db.entry_states.update_one(
+            {"setup_id": state.setup_id, "event_ids": {"$ne": event_id}},
+            {
+                "$set": {
+                    "direction": snapshot["direction"],
+                    "stage": snapshot["stage"],
+                    "fifteen_tbs": snapshot["fifteen_tbs"],
+                    "traded": snapshot["traded"],
+                    "events": snapshot["events"],
+                    "signal": snapshot["signal"],
+                },
+                "$push": {
+                    "event_log": {
+                        "event_id": event_id,
+                        "event_type": event_type,
+                        "event_time": int(event_time),
+                        "details": details or {},
+                    }
+                },
+                "$addToSet": {"event_ids": event_id},
+                "$inc": {"version": 1},
+            },
+        )
+        return result.modified_count == 1
+
+    def entry_state_document(self, setup_id):
+        return self.db.entry_states.find_one({"setup_id": setup_id}, {"_id": 0})
 
     def save_trade_once(self, trade_id, document):
         return self.db.trades.update_one(
