@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
-from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, candles_after_checkpoint
+from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, model1_diagnostic, candles_after_checkpoint
 from strategy.tbs import TBSSetup
 from execution.paper_trader import (
     size_paper_trade, make_pending_limit_order, evaluate_pending_limit_order,
@@ -175,6 +175,19 @@ def main():
                     signals = model1_candidates(
                         setup, primary_tbs_frame, processed_fifteen
                     )
+                    diagnostic = model1_diagnostic(
+                        setup, primary_tbs_frame, processed_fifteen
+                    )
+                    if diagnostic:
+                        store.save_model1_diagnostic(diagnostic)
+                        log.info(
+                            "%s Model #1 diagnostic: status=%s reason=%s "
+                            "evaluated=%d best_rr=%s 5m_fallback=%s",
+                            symbol, diagnostic["status"], diagnostic["reason"],
+                            diagnostic["confirmation_candles_evaluated"],
+                            diagnostic.get("best_rr"),
+                            diagnostic["five_minute_fallback_status"],
+                        )
                 for candidate in signals:
                     result = store.save_signal_candidate_once(candidate)
                     if result.upserted_id is not None:
