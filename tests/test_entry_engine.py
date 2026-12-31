@@ -82,3 +82,9 @@ def test_entry_state_round_trip_preserves_completed_signal():
     assert restored.stage == "completed"
     assert restored.traded
     assert restored.signal == signal
+
+def test_entry_state_accepts_only_one_primary_15m_tbs():
+    state = EntryState("setup-one-tbs", "long")
+    assert state.record_15m_tbs(bullish_tbs(time=10))
+    assert not state.record_15m_tbs(bullish_tbs(time=20))
+    assert state.fifteen_tbs.time == 10
