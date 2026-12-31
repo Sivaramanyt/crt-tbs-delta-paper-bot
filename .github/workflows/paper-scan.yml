@@ -16,7 +16,7 @@ permissions:
 jobs:
   test-and-scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -27,10 +27,13 @@ jobs:
         run: pip install -r requirements.txt
       - name: Run unit tests
         run: python -m pytest -q
-      - name: Run public market-data scan
+      - name: Run public market-data ingestion
         if: github.event_name != 'pull_request'
         env:
           BOT_MODE: paper
           DELTA_BASE_URL: ${{ vars.DELTA_BASE_URL || 'https://api.india.delta.exchange' }}
           MARKETS: ${{ vars.MARKETS || 'XRPUSD,XAUTUSD,DOGEUSD,LINKUSD' }}
+          REFERENCE_MARKET: ${{ vars.REFERENCE_MARKET || 'BTCUSD' }}
+          MONGODB_URI: ${{ secrets.MONGODB_URI }}
+          MONGODB_DATABASE: ${{ vars.MONGODB_DATABASE || 'crt_tbs_paper' }}
         run: python bot.py
