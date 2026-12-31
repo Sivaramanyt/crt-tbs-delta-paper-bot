@@ -50,12 +50,14 @@ def test_model1_candidates_only_allow_15m_primary():
     else:
         raise AssertionError("5m fallback is not enabled in this phase")
 
+
 def test_model1_candidate_rejects_tbs_outside_active_window():
     candles = frame([
         [28_500, 90.5, 92, 89, 91, 1],
         [29_700, 91, 94, 90.5, 92.5, 1],
     ])
     assert model1_candidates(setup(), candles, candles) == []
+
 
 def test_only_earliest_valid_primary_signal_is_returned_for_one_crt():
     candles = frame([
@@ -75,7 +77,7 @@ def test_model1_diagnostic_reports_low_reward_risk():
     from strategy.processor import model1_diagnostic
     setup_data = {
         "setup_id": "XAUTUSD:short:1", "symbol": "XAUTUSD",
-        "direction": "short", "crt_high": 3572.63, "crt_low": 3543.23,
+        "direction": "short", "crt_high": 3570.0, "crt_low": 3543.23,
         "active_from": 100, "active_until": 10000,
     }
     candles = frame([
@@ -92,7 +94,7 @@ def test_model1_diagnostic_waits_without_later_closed_candle():
     from strategy.processor import model1_diagnostic
     setup_data = {
         "setup_id": "XAUTUSD:short:1", "symbol": "XAUTUSD",
-        "direction": "short", "crt_high": 3572.63, "crt_low": 3543.23,
+        "direction": "short", "crt_high": 3570.0, "crt_low": 3543.23,
         "active_from": 100, "active_until": 10000,
     }
     candles = frame([[100, 3568, 3572.63, 3562.91, 3566.36, 1]])
