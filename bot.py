@@ -151,11 +151,25 @@ def main():
                 # Evaluate Model #1 against the exact 15M TBS persisted in
                 # EntryState, never a later independent TBS candidate.
                 signals = []
-                if entry_state.fifteen_tbs is not None and not fifteen.empty:
-                    primary_tbs_frame = fifteen[
-                        fifteen["time"] == entry_state.fifteen_tbs.time
+                primary_cursor = store.get_checkpoint(
+                    f'strategy:{setup["setup_id"]}:15m'
+                )
+                if (
+                    entry_state.fifteen_tbs is not None
+                    and not fifteen.empty
+                    and primary_cursor is not None
+                ):
+                    # Never use a later confirmation candle beyond a gap-stopped
+                    # strategy cursor, even if that candle is already in MongoDB.
+                    processed_fifteen = fifteen[
+                        fifteen["time"] <= int(primary_cursor)
                     ]
-                    signals = model1_candidates(setup, primary_tbs_frame, fifteen)
+                    primary_tbs_frame = processed_fifteen[
+                        processed_fifteen["time"] == entry_state.fifteen_tbs.time
+                    ]
+                    signals = model1_candidates(
+                        setup, primary_tbs_frame, processed_fifteen
+                    )
                 for candidate in signals:
                     result = store.save_signal_candidate_once(candidate)
                     if result.upserted_id is not None:
