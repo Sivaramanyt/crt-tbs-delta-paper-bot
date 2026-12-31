@@ -193,3 +193,99 @@ def test_gap_favorable_to_limit_fills_at_open_if_not_through_stop():
     )
     assert result["status"] == "filled"
     assert result["fill_price"] == "99"
+
+
+from execution.paper_trader import evaluate_open_paper_position
+
+
+def open_long_position():
+    order = pending_long_order()
+    order.update({
+        "status": "open",
+        "fill_price": "100",
+        "fill_time": 1800,
+        "last_evaluated_candle_time": 1800,
+        "contract_value": "1",
+        "taker_fee_rate": "0.001",
+    })
+    return order
+
+
+def test_open_long_position_closes_at_target_and_calculates_net_pnl():
+    position = open_long_position()
+    result = evaluate_open_paper_position(
+        position,
+        {"time": 2700, "open": 101, "high": 105, "low": 100.5, "close": 104},
+    )
+    assert result["status"] == "closed"
+    assert result["exit_price"] == "104"
+    assert result["exit_reason"] == "take_profit"
+    assert Decimal(result["gross_pnl"]) == Decimal("8")
+    assert Decimal(result["entry_fee"]) == Decimal("0.2")
+    assert Decimal(result["exit_fee"]) == Decimal("0.208")
+    assert Decimal(result["net_pnl"]) == Decimal("7.592")
+    assert result["live_order_placed"] is False
+
+
+def test_open_long_position_closes_at_stop():
+    result = evaluate_open_paper_position(
+        open_long_position(),
+        {"time": 2700, "open": 99, "high": 100, "low": 97, "close": 98},
+    )
+    assert result["status"] == "closed"
+    assert result["exit_price"] == "98"
+    assert result["exit_reason"] == "stop_loss"
+    assert Decimal(result["net_pnl"]) < 0
+
+
+def test_open_short_position_closes_at_target():
+    position = open_long_position()
+    position.update({
+        "direction": "short",
+        "fill_price": "100",
+        "stop_price": "102",
+        "target_price": "96",
+    })
+    result = evaluate_open_paper_position(
+        position,
+        {"time": 2700, "open": 99, "high": 100, "low": 95, "close": 97},
+    )
+    assert result["status"] == "closed"
+    assert result["exit_price"] == "96"
+    assert result["exit_reason"] == "take_profit"
+    assert Decimal(result["net_pnl"]) > 0
+
+
+def test_gap_through_long_stop_uses_adverse_open_price():
+    result = evaluate_open_paper_position(
+        open_long_position(),
+        {"time": 2700, "open": 95, "high": 97, "low": 94, "close": 96},
+    )
+    assert result["status"] == "closed"
+    assert result["exit_price"] == "95"
+    assert result["exit_reason"] == "stop_gap"
+
+
+def test_same_candle_stop_and_target_requires_manual_review():
+    result = evaluate_open_paper_position(
+        open_long_position(),
+        {"time": 2700, "open": 100, "high": 105, "low": 97, "close": 101},
+    )
+    assert result["status"] == "manual_review"
+    assert result["resolution_reason"] == "stop_and_target_touched_same_candle"
+    assert "net_pnl" not in result
+
+
+def test_open_position_ignores_fill_candle_and_duplicate_candles():
+    position = open_long_position()
+    same_candle = evaluate_open_paper_position(
+        position,
+        {"time": 1800, "open": 100, "high": 105, "low": 97, "close": 100},
+    )
+    assert same_candle["status"] == "open"
+    assert same_candle["last_evaluated_candle_time"] == 1800
+    duplicate = evaluate_open_paper_position(
+        position,
+        {"time": 1800, "open": 100, "high": 105, "low": 97, "close": 100},
+    )
+    assert duplicate["status"] == "open"
