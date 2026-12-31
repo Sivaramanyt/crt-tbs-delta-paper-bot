@@ -35,6 +35,7 @@ The exact screenshot-level Model #1 and TBS candle rules remain provisional and 
 - Rolling 48-hour re-fetch to repair short data gaps.
 - MongoDB idempotent candle storage and ingestion checkpoints when MONGODB_URI is configured.
 - Initial 4H CRT detector, key-level annotation, and 15M → 5M fallback state machine.
+- Active-window CRT scanning and idempotent journaling of 15M/5M TBS candidates.
 - Basic paper-trade geometry validation and trade-journal storage helpers.
 
 The scheduled scanner currently ingests and stores market data; it does **not yet** run the complete strategy over every unprocessed candle, create paper positions from signals, or maintain a fully reconciled open/closed trade journal. Tick/contract-aware sizing, exact TBS/MSS rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
