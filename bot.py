@@ -1,12 +1,14 @@
-"""Scheduled public-data ingestion for the paper-only CRT-TBS project."""
+"""Scheduled public-data ingestion and paper-only CRT/TBS detection."""
 import logging
 from datetime import datetime, timezone
 
+import pandas as pd
 from dotenv import load_dotenv
 
 from config import settings
-from market_data.delta_client import DeltaPublicClient, RESOLUTION_SECONDS
+from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
+from strategy.processor import active_crt_setups, tbs_candidates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("crt-tbs-paper")
@@ -28,12 +30,10 @@ def main():
     store = Store(settings.mongodb_uri, settings.mongodb_database) if settings.mongodb_uri else None
     if store:
         store.ping()
-        log.info("MongoDB connection verified; candle persistence enabled.")
+        log.info("MongoDB connection verified; candle and detection journaling enabled.")
     else:
-        log.warning("MONGODB_URI is not configured; running read-only fetch without persistence.")
+        log.warning("MONGODB_URI is not configured; fetch-only mode. No persistent strategy scan.")
 
-    # Re-fetch a rolling window each run. This repairs short gaps after transient
-    # workflow/API failures; MongoDB unique keys make repeated inserts harmless.
     now = int(datetime.now(timezone.utc).timestamp())
     lookback_seconds = 48 * 60 * 60
     start = now - lookback_seconds
@@ -64,8 +64,40 @@ def main():
                     "%s %s: fetched=%d closed=%d newly_persisted=%d",
                     symbol, timeframe, len(rows), len(closed), inserted,
                 )
+
+            # BTC is an optional SMT reference only; it is never a trade candidate.
+            if not store or symbol == settings.reference_market:
+                continue
+
+            four_h = pd.DataFrame(store.candles_between(symbol, "4h", start, now))
+            if four_h.empty:
+                continue
+            setups = active_crt_setups(symbol, four_h, now)
+            fifteen = pd.DataFrame(store.candles_between(symbol, "15m", start, now))
+            five = pd.DataFrame(store.candles_between(symbol, "5m", start, now))
+
+            for setup in setups:
+                store.save_setup_once(setup["setup_id"], setup)
+                for timeframe, frame in (("15m", fifteen), ("5m", five)):
+                    if frame.empty:
+                        continue
+                    candidates = tbs_candidates(setup, frame, timeframe)
+                    for candidate in candidates:
+                        result = store.save_tbs_candidate_once(candidate)
+                        if result.upserted_id is not None:
+                            log.info(
+                                "%s %s TBS candidate detected at %s",
+                                symbol, timeframe, candidate["time"],
+                            )
+                log.info(
+                    "%s active %s CRT setup=%s confluence=%s",
+                    symbol, setup["direction"], setup["setup_id"],
+                    setup["confluence_valid"],
+                )
+
         log.info(
-            "Public candle ingestion completed. mode=%s; no positions or orders were submitted.",
+            "Scan complete. mode=%s; TBS candidates are journaled for review; "
+            "no paper entries or live orders were created.",
             settings.mode,
         )
     finally:
