@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from dashboard import _json_safe, dashboard_data
+from dashboard import _json_safe, dashboard_data, health_check
 
 
 class FakeStore:
@@ -43,3 +43,13 @@ def test_json_safe_converts_bson_friendly_values_and_hides_ids():
     assert payload["created"].startswith("2026-12-31")
     assert payload["amount"] == 12.5
     assert payload["nested"][0]["value"] == 0.25
+
+
+
+def test_koyeb_health_check_is_public_and_reports_paper_mode():
+    assert health_check() == {
+        "status": "healthy",
+        "service": "paper-dashboard",
+        "mode": "paper",
+        "live_trading_enabled": False,
+    }
