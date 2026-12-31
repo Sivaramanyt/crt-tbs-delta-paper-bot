@@ -253,7 +253,7 @@ def evaluate_pending_limit_order(order, candle):
                 )
             else:
                 result.update(
-                    status="filled",
+                    status="open",
                     fill_price=str(fill_price),
                     fill_time=candle_time,
                     resolution_reason="later_candle_touched_limit",
