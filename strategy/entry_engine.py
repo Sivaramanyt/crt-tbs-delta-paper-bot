@@ -1,38 +1,68 @@
-"""Entry sequencing: 15M primary, same 15M TBS on 5M, fresh 5M TBS."""
-from dataclasses import dataclass,field
+"""One-entry-per-CRT state machine: 15M, then two ordered 5M fallbacks."""
+from dataclasses import dataclass, field
+from strategy.tbs import Model1Signal, TBSSetup, model1_confirmation
+
 
 @dataclass
 class EntryState:
-    setup_id:str
-    stage:str="15m_primary"
-    fifteen_tbs_high:float|None=None
-    fifteen_tbs_low:float|None=None
-    traded:bool=False
-    events:list=field(default_factory=list)
+    setup_id: str
+    direction: str = "long"
+    stage: str = "15m_primary"
+    fifteen_tbs: TBSSetup | None = None
+    traded: bool = False
+    events: list = field(default_factory=list)
+    signal: Model1Signal | None = None
 
-    def record_15m_tbs(self,high,low):
-        if self.traded or self.stage!="15m_primary": return
-        self.fifteen_tbs_high=float(high); self.fifteen_tbs_low=float(low)
+    def __post_init__(self):
+        if self.direction not in ("long", "short"):
+            raise ValueError("direction must be 'long' or 'short'")
+
+    def _finish(self, signal, event):
+        if self.traded or signal is None:
+            return None
+        self.signal = signal
+        self.traded = True
+        self.stage = "completed"
+        self.events.append(event)
+        return signal
+
+    def record_15m_tbs(self, tbs):
+        if self.traded or self.stage != "15m_primary":
+            return False
+        if tbs.direction != self.direction:
+            return False
+        self.fifteen_tbs = tbs
         self.events.append("15m_tbs_marked")
+        return True
+
+    def primary_confirmed(self, confirmation_candle, crt_valid=True, min_rr=2.0):
+        if self.traded or self.stage != "15m_primary" or not crt_valid or self.fifteen_tbs is None:
+            return None
+        signal = model1_confirmation(self.fifteen_tbs, confirmation_candle, min_rr)
+        return self._finish(signal, "15m_model1_entry")
 
     def mark_15m_missed(self):
-        if not self.traded and self.stage=="15m_primary":
-            self.stage="5m_fallback_1"; self.events.append("15m_entry_missed")
+        if not self.traded and self.stage == "15m_primary":
+            self.stage = "5m_fallback_1"
+            self.events.append("15m_entry_missed")
 
-    def fallback1_confirmed(self,close,direction):
-        if self.traded or self.stage!="5m_fallback_1" or self.fifteen_tbs_high is None: return False
-        hit=close>self.fifteen_tbs_high if direction=="long" else close<self.fifteen_tbs_low
-        if hit:
-            self.traded=True; self.stage="completed"; self.events.append("5m_fallback_1_entry")
-        return hit
+    def fallback1_confirmed(self, confirmation_candle, crt_valid=True, min_rr=2.0):
+        """5M breakout/confirmation reusing the exact 15M TBS candle levels."""
+        if self.traded or self.stage != "5m_fallback_1" or not crt_valid or self.fifteen_tbs is None:
+            return None
+        signal = model1_confirmation(self.fifteen_tbs, confirmation_candle, min_rr)
+        return self._finish(signal, "5m_fallback_1_entry")
 
     def fallback1_missed(self):
-        if not self.traded and self.stage=="5m_fallback_1":
-            self.stage="5m_fallback_2"; self.events.append("5m_fallback_1_missed")
+        if not self.traded and self.stage == "5m_fallback_1":
+            self.stage = "5m_fallback_2"
+            self.events.append("5m_fallback_1_missed")
 
-    def fallback2_confirmed(self,fresh_tbs_high,fresh_tbs_low,close,direction):
-        if self.traded or self.stage!="5m_fallback_2": return False
-        hit=close>fresh_tbs_high if direction=="long" else close<fresh_tbs_low
-        if hit:
-            self.traded=True; self.stage="completed"; self.events.append("5m_fallback_2_entry")
-        return hit
+    def fallback2_confirmed(self, fresh_tbs, confirmation_candle, crt_valid=True, min_rr=2.0):
+        """Use a fresh 5M TBS only after Option 1 was missed."""
+        if self.traded or self.stage != "5m_fallback_2" or not crt_valid:
+            return None
+        if fresh_tbs.direction != self.direction:
+            return None
+        signal = model1_confirmation(fresh_tbs, confirmation_candle, min_rr)
+        return self._finish(signal, "5m_fallback_2_entry")
