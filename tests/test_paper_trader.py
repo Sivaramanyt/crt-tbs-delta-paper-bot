@@ -17,6 +17,7 @@ from decimal import Decimal
 
 VANILLA_PRODUCT = {
     "symbol": "BTCUSD",
+    "settling_asset": {"symbol": "USD"},
     "contract_type": "perpetual_futures",
     "notional_type": "vanilla",
     "contract_value": "0.001",
@@ -91,3 +92,14 @@ def test_sizing_requires_complete_product_metadata():
         assert "contract_value" in str(exc)
     else:
         raise AssertionError("missing contract value must fail closed")
+
+def test_sizing_rejects_risk_currency_mismatch():
+    try:
+        size_paper_trade(
+            {"direction": "long", "entry": 100, "stop": 99, "target": 102},
+            VANILLA_PRODUCT, "100", "10", risk_currency="INR",
+        )
+    except ValueError as exc:
+        assert "does not match" in str(exc)
+    else:
+        raise AssertionError("risk currency mismatch must fail closed")
