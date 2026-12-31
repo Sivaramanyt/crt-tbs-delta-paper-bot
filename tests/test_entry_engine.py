@@ -1,21 +1,55 @@
+import pandas as pd
+
 from strategy.entry_engine import EntryState
+from strategy.tbs import detect_tbs
+
+
+def candle(time, open_, high, low, close):
+    return pd.Series({
+        "time": time, "open": open_, "high": high, "low": low,
+        "close": close, "volume": 1,
+    })
+
+
+def bullish_tbs(time=10):
+    return detect_tbs(candle(time, 90.5, 92, 89, 91), "long", 100, 90)
+
 
 def test_same_15m_tbs_boundary_first_fallback():
-    s=EntryState("s")
-    s.record_15m_tbs(101,99)
-    s.mark_15m_missed()
-    assert s.fallback1_confirmed(102,"long")
-    assert s.traded
+    state = EntryState("setup-1", "long")
+    original = bullish_tbs()
+    assert state.record_15m_tbs(original)
+    state.mark_15m_missed()
+
+    signal = state.fallback1_confirmed(candle(11, 91, 93, 90.5, 92.5))
+    assert signal is not None
+    assert signal.stop == original.low
+    assert state.traded
+    assert state.stage == "completed"
+
 
 def test_fresh_5m_setup_second_fallback():
-    s=EntryState("s")
-    s.record_15m_tbs(101,99)
-    s.mark_15m_missed()
-    s.fallback1_missed()
-    assert s.fallback2_confirmed(104,102,105,"long")
+    state = EntryState("setup-2", "long")
+    assert state.record_15m_tbs(bullish_tbs())
+    state.mark_15m_missed()
+    state.fallback1_missed()
+
+    fresh = detect_tbs(candle(20, 90.5, 91, 89, 90.5), "long", 100, 90)
+    signal = state.fallback2_confirmed(
+        fresh, candle(21, 90.5, 92, 90, 91.5)
+    )
+    assert signal is not None
+    assert state.traded
+    assert state.events[-1] == "5m_fallback_2_entry"
+
 
 def test_one_entry_only():
-    s=EntryState("s")
-    s.record_15m_tbs(101,99); s.mark_15m_missed()
-    assert s.fallback1_confirmed(102,"long")
-    assert not s.fallback2_confirmed(104,102,105,"long")
+    state = EntryState("setup-3", "long")
+    assert state.record_15m_tbs(bullish_tbs())
+    state.mark_15m_missed()
+
+    first = state.fallback1_confirmed(candle(11, 91, 93, 90.5, 92.5))
+    assert first is not None
+    assert state.fallback2_confirmed(
+        bullish_tbs(20), candle(21, 91, 93, 90.5, 92.5)
+    ) is None
