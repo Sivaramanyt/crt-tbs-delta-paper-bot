@@ -13,6 +13,7 @@ class Store:
         self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
+        self.db.model1_diagnostics.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.entry_states.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.sizing_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.paper_orders.create_index([("order_id", ASCENDING)], unique=True)
@@ -50,6 +51,12 @@ class Store:
             {"setup_id": candidate["setup_id"]},
             {"$setOnInsert": candidate},
             upsert=True,
+        )
+
+    def save_model1_diagnostic(self, document):
+        """Upsert the latest read-only Model #1 diagnostic for a CRT setup."""
+        return self.db.model1_diagnostics.update_one(
+            {"setup_id": document["setup_id"]}, {"$set": document}, upsert=True
         )
 
     def save_sizing_candidate(self, setup_id, document):
@@ -258,6 +265,9 @@ class Store:
         signal_candidates = list(self.db.signal_candidates.find(
             {}, {"_id": 0}
         ).sort("confirmation_time", -1).limit(limit))
+        model1_diagnostics = list(self.db.model1_diagnostics.find(
+            {}, {"_id": 0}
+        ).sort("tbs_time", -1).limit(limit))
         sizing_candidates = list(self.db.sizing_candidates.find(
             {}, {"_id": 0}
         ).sort("confirmation_time", -1).limit(limit))
@@ -290,11 +300,13 @@ class Store:
             "crt_setups": setups,
             "tbs_candidates": tbs_candidates,
             "model1_candidates": signal_candidates,
+            "model1_diagnostics": model1_diagnostics,
             "sizing_candidates": sizing_candidates,
             "summary": {
                 "crt_setup_count": self.db.setups.count_documents({}),
                 "tbs_candidate_count": self.db.tbs_candidates.count_documents({}),
                 "model1_candidate_count": self.db.signal_candidates.count_documents({}),
+                "model1_diagnostic_count": self.db.model1_diagnostics.count_documents({}),
                 "sizing_candidate_count": self.db.sizing_candidates.count_documents({}),
                 "pending_count": self.db.paper_orders.count_documents({"status": "pending"}),
                 "open_count": self.db.paper_orders.count_documents({"status": "open"}),
