@@ -8,7 +8,7 @@ from dotenv import load_dotenv
 from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
-from strategy.processor import active_crt_setups, tbs_candidates
+from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("crt-tbs-paper")
@@ -89,6 +89,16 @@ def main():
                                 "%s %s TBS candidate detected at %s",
                                 symbol, timeframe, candidate["time"],
                             )
+
+                # Primary 15M Model #1 is journaled for review only.
+                signals = model1_candidates(setup, fifteen, fifteen)
+                for candidate in signals:
+                    result = store.save_signal_candidate_once(candidate)
+                    if result.upserted_id is not None:
+                        log.info(
+                            "%s 15m Model #1 signal candidate at %s (%.2fR)",
+                            symbol, candidate["confirmation_time"], candidate["rr"],
+                        )
                 log.info(
                     "%s active %s CRT setup=%s confluence=%s",
                     symbol, setup["direction"], setup["setup_id"],
