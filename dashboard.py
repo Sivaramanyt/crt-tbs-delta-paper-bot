@@ -133,6 +133,12 @@ def dashboard_home():
     return PAGE
 
 
+@app.get("/health")
+def health_check():
+    """Unauthenticated liveness endpoint for the hosting platform."""
+    return {"status": "healthy", "service": "paper-dashboard", "mode": "paper", "live_trading_enabled": False}
+
+
 @app.get("/api/health", dependencies=[Depends(require_dashboard_login)])
 def dashboard_health():
     return {"status": "ok", "mode": "paper", "live_trading_enabled": False}
