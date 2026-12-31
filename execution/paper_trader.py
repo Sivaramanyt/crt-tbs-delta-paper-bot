@@ -172,6 +172,8 @@ def make_pending_limit_order(signal_candidate, sizing, active_until, timeframe_s
         "risk_currency": sizing["risk_currency"],
         "estimated_total_risk": str(sizing["estimated_total_risk"]),
         "estimated_margin": str(sizing["estimated_margin"]),
+        "contract_value": str(sizing["contract_value"]),
+        "taker_fee_rate": str(sizing["taker_fee_rate"]),
         "confirmation_time": int(signal_candidate["confirmation_time"]),
         "active_until": int(active_until),
         "timeframe_seconds": int(timeframe_seconds),
@@ -232,7 +234,7 @@ def evaluate_pending_limit_order(order, candle):
                 )
             else:
                 result.update(
-                    status="filled",
+                    status="open",
                     fill_price=str(fill_price),
                     fill_time=candle_time,
                     resolution_reason="later_candle_touched_limit",
@@ -264,4 +266,103 @@ def evaluate_pending_limit_order(order, candle):
         candle_time + int(order["timeframe_seconds"]) >= int(order["active_until"])
     ):
         result.update(status="expired", resolution_reason="crt_window_closed")
+    return result
+
+
+def evaluate_open_paper_position(position, candle):
+    """Evaluate one later closed candle for a paper position's stop or target.
+
+    If both exit levels occur in one candle, ordering is unknowable and the
+    position is moved to manual_review rather than fabricating an outcome.
+    Fees use the verified linear contract value and taker rate snapshot.
+    """
+    if position.get("status") != "open":
+        return dict(position)
+    result = dict(position)
+    candle_time = int(candle["time"])
+    if candle_time <= int(position["fill_time"]):
+        return result
+    if candle_time <= int(position["last_evaluated_candle_time"]):
+        return result
+
+    entry = _decimal(position["fill_price"], "fill_price")
+    stop = _decimal(position["stop_price"], "stop_price")
+    target = _decimal(position["target_price"], "target_price")
+    quantity = _decimal(position["quantity"], "quantity")
+    contract_value = _decimal(position["contract_value"], "contract_value")
+    fee_rate = _decimal(position["taker_fee_rate"], "taker_fee_rate")
+    open_price = _decimal(candle["open"], "candle_open")
+    high = _decimal(candle["high"], "candle_high")
+    low = _decimal(candle["low"], "candle_low")
+    if high < low or not low <= open_price <= high:
+        raise ValueError("Invalid candle OHLC geometry")
+    if min(entry, quantity, contract_value) <= 0 or fee_rate < 0 or fee_rate >= 1:
+        raise ValueError("Invalid paper position accounting metadata")
+
+    result["last_evaluated_candle_time"] = candle_time
+    direction = position["direction"]
+    exit_price = None
+    exit_reason = None
+
+    if direction == "long":
+        stop_touched = low <= stop
+        target_touched = high >= target
+        if open_price <= stop:
+            exit_price, exit_reason = open_price, "stop_gap"
+        elif open_price >= target:
+            exit_price, exit_reason = open_price, "target_gap"
+        elif stop_touched and target_touched:
+            result.update(
+                status="manual_review",
+                resolution_reason="stop_and_target_touched_same_candle",
+            )
+            return result
+        elif stop_touched:
+            exit_price, exit_reason = stop, "stop_loss"
+        elif target_touched:
+            exit_price, exit_reason = target, "take_profit"
+        gross = (exit_price - entry) * quantity * contract_value if exit_price is not None else None
+    elif direction == "short":
+        stop_touched = high >= stop
+        target_touched = low <= target
+        if open_price >= stop:
+            exit_price, exit_reason = open_price, "stop_gap"
+        elif open_price <= target:
+            exit_price, exit_reason = open_price, "target_gap"
+        elif stop_touched and target_touched:
+            result.update(
+                status="manual_review",
+                resolution_reason="stop_and_target_touched_same_candle",
+            )
+            return result
+        elif stop_touched:
+            exit_price, exit_reason = stop, "stop_loss"
+        elif target_touched:
+            exit_price, exit_reason = target, "take_profit"
+        gross = (entry - exit_price) * quantity * contract_value if exit_price is not None else None
+    else:
+        raise ValueError("Invalid paper position direction")
+
+    if exit_price is None:
+        return result
+
+    entry_fee = entry * quantity * contract_value * fee_rate
+    exit_fee = exit_price * quantity * contract_value * fee_rate
+    total_fees = entry_fee + exit_fee
+    net = gross - total_fees
+    result.update(
+        status="closed",
+        exit_price=str(exit_price),
+        exit_time=candle_time,
+        exit_reason=exit_reason,
+        gross_pnl=str(gross),
+        entry_fee=str(entry_fee),
+        exit_fee=str(exit_fee),
+        total_fees=str(total_fees),
+        net_pnl=str(net),
+        pnl_currency=position["risk_currency"],
+        resolution_reason=exit_reason,
+        paper_only=True,
+        live_order_placed=False,
+    )
     return result
