@@ -1,21 +1,88 @@
-"""MongoDB state and trade journal with unique idempotency indexes."""
-from pymongo import MongoClient,ASCENDING
+"""MongoDB persistence for idempotent candles, checkpoints, setups and trades."""
+from pymongo import ASCENDING, MongoClient, UpdateOne
+
 
 class Store:
-    def __init__(self,uri,database):
-        if not uri: raise ValueError("MONGODB_URI is required for persistent bot operation")
-        self.client=MongoClient(uri,serverSelectionTimeoutMS=8000)
-        self.db=self.client[database]
-        self.db.setups.create_index([("setup_id",ASCENDING)],unique=True)
-        self.db.trades.create_index([("trade_id",ASCENDING)],unique=True)
+    def __init__(self, uri, database):
+        if not uri:
+            raise ValueError("MONGODB_URI is required for persistent bot operation")
+        self.client = MongoClient(uri, serverSelectionTimeoutMS=8000)
+        self.db = self.client[database]
+        self.db.setups.create_index([("setup_id", ASCENDING)], unique=True)
+        self.db.trades.create_index([("trade_id", ASCENDING)], unique=True)
+        self.db.candles.create_index(
+            [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
+            unique=True,
+        )
+        self.db.checkpoints.create_index([("checkpoint_id", ASCENDING)], unique=True)
+
     def ping(self):
         self.client.admin.command("ping")
         return True
-    def save_setup_once(self,setup_id,document):
-        return self.db.setups.update_one({"setup_id":setup_id},{"$setOnInsert":{"setup_id":setup_id,**document}},upsert=True)
-    def setup_exists(self,setup_id):
-        return self.db.setups.find_one({"setup_id":setup_id},{"_id":1}) is not None
-    def save_trade_once(self,trade_id,document):
-        return self.db.trades.update_one({"trade_id":trade_id},{"$setOnInsert":{"trade_id":trade_id,**document}},upsert=True)
-    def recent_trades(self,limit=100):
-        return list(self.db.trades.find({},{"_id":0}).sort("created_at",-1).limit(limit))
+
+    def save_setup_once(self, setup_id, document):
+        return self.db.setups.update_one(
+            {"setup_id": setup_id},
+            {"$setOnInsert": {"setup_id": setup_id, **document}},
+            upsert=True,
+        )
+
+    def setup_exists(self, setup_id):
+        return self.db.setups.find_one({"setup_id": setup_id}, {"_id": 1}) is not None
+
+    def save_trade_once(self, trade_id, document):
+        return self.db.trades.update_one(
+            {"trade_id": trade_id},
+            {"$setOnInsert": {"trade_id": trade_id, **document}},
+            upsert=True,
+        )
+
+    def save_candles_once(self, symbol, timeframe, candles):
+        """Insert candles idempotently; return number newly inserted."""
+        if not candles:
+            return 0
+        operations = [
+            UpdateOne(
+                {"symbol": symbol, "timeframe": timeframe, "time": int(candle["time"])},
+                {"$setOnInsert": {
+                    "symbol": symbol,
+                    "timeframe": timeframe,
+                    **candle,
+                }},
+                upsert=True,
+            )
+            for candle in candles
+        ]
+        result = self.db.candles.bulk_write(operations, ordered=False)
+        return result.upserted_count
+
+    def latest_candle_time(self, symbol, timeframe):
+        row = self.db.candles.find_one(
+            {"symbol": symbol, "timeframe": timeframe},
+            {"_id": 0, "time": 1},
+            sort=[("time", -1)],
+        )
+        return int(row["time"]) if row else None
+
+    def get_checkpoint(self, checkpoint_id):
+        row = self.db.checkpoints.find_one(
+            {"checkpoint_id": checkpoint_id}, {"_id": 0}
+        )
+        return row.get("last_processed_time") if row else None
+
+    def set_checkpoint(self, checkpoint_id, last_processed_time):
+        self.db.checkpoints.update_one(
+            {"checkpoint_id": checkpoint_id},
+            {"$max": {"last_processed_time": int(last_processed_time)}},
+            upsert=True,
+        )
+
+    def recent_trades(self, limit=100):
+        return list(
+            self.db.trades.find({}, {"_id": 0})
+            .sort("created_at", -1)
+            .limit(limit)
+        )
+
+    def close(self):
+        self.client.close()
