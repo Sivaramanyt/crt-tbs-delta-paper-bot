@@ -10,7 +10,9 @@ from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
 from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, candles_after_checkpoint
 from strategy.tbs import TBSSetup
-from execution.paper_trader import size_paper_trade
+from execution.paper_trader import (
+    size_paper_trade, make_pending_limit_order, evaluate_pending_limit_order,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("crt-tbs-paper")
@@ -152,6 +154,7 @@ def main():
                 # Evaluate Model #1 against the exact 15M TBS persisted in
                 # EntryState, never a later independent TBS candidate.
                 signals = []
+                processed_fifteen = pd.DataFrame()
                 primary_cursor = store.get_checkpoint(
                     f'strategy:{setup["setup_id"]}:15m'
                 )
@@ -235,6 +238,50 @@ def main():
                             "live_order_placed": False,
                         },
                     )
+                    if sizing.get("status") == "sizing_candidate_only":
+                        pending_order = make_pending_limit_order(
+                            candidate, sizing, setup["active_until"], timeframe_seconds=900
+                        )
+                        store.save_pending_order_once(pending_order)
+
+                # Option B: evaluate pending limit orders only against closed
+                # 15M candles after the confirmation candle. A gap-stopped
+                # cursor cannot be bypassed because processed_fifteen is
+                # bounded by the durable contiguous cursor above.
+                if not processed_fifteen.empty:
+                    for pending in store.pending_paper_orders(setup["setup_id"]):
+                        current_order = pending
+                        later_candles = processed_fifteen[
+                            processed_fifteen["time"] > int(
+                                current_order["last_evaluated_candle_time"]
+                            )
+                        ].sort_values("time")
+                        for candle_row in later_candles.itertuples(index=False):
+                            advanced = evaluate_pending_limit_order(
+                                current_order, candle_row._asdict()
+                            )
+                            expected_time = int(
+                                current_order["last_evaluated_candle_time"]
+                            )
+                            saved = store.update_pending_order(
+                                current_order["order_id"], expected_time, advanced
+                            )
+                            if saved.modified_count != 1:
+                                # Another worker or a repeated run advanced it.
+                                refreshed = store.paper_order(current_order["order_id"])
+                                if refreshed:
+                                    current_order = refreshed
+                                break
+                            current_order = advanced
+                            log.info(
+                                "%s paper order %s -> %s at candle %s (%s)",
+                                symbol, current_order["order_id"],
+                                current_order["status"], int(candle_row.time),
+                                current_order.get("resolution_reason"),
+                            )
+                            if current_order["status"] != "pending":
+                                break
+
                 log.info(
                     "%s active %s CRT setup=%s confluence=%s",
                     symbol, setup["direction"], setup["setup_id"],
