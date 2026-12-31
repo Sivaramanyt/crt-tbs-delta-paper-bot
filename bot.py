@@ -10,6 +10,7 @@ from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
 from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, candles_after_checkpoint
 from strategy.tbs import TBSSetup
+from execution.paper_trader import size_paper_trade
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("crt-tbs-paper")
@@ -185,6 +186,54 @@ def main():
                             "%s 15m Model #1 signal candidate at %s (%.2fR)",
                             symbol, candidate["confirmation_time"], candidate["rr"],
                         )
+
+                    # Size a research-only preview using the current public
+                    # product metadata. This never creates a paper position.
+                    product_snapshot = {
+                        key: product.get(key) for key in (
+                            "id", "symbol", "contract_type", "notional_type",
+                            "contract_value", "contract_unit_currency", "tick_size",
+                            "taker_commission_rate", "maker_commission_rate",
+                            "position_size_limit", "state", "trading_status",
+                            "is_quanto",
+                        )
+                    }
+                    try:
+                        sizing = size_paper_trade(
+                            {
+                                "direction": candidate["direction"],
+                                "entry": candidate["entry_reference"],
+                                "stop": candidate["stop_reference"],
+                                "target": candidate["target_reference"],
+                            },
+                            product,
+                            risk_usd=settings.risk_usd,
+                            leverage=settings.leverage,
+                            size_step=str(product.get("size_step", "1")),
+                            min_size=str(product.get("min_order_size", "1")),
+                        )
+                        log.info(
+                            "%s paper sizing preview: qty=%s estimated_risk=%s %s",
+                            symbol, sizing["quantity"], sizing["estimated_total_risk"],
+                            "USD",
+                        )
+                    except ValueError as exc:
+                        sizing = {"status": "rejected", "reason": str(exc)}
+                        log.warning("%s sizing preview rejected: %s", symbol, exc)
+
+                    store.save_sizing_candidate(
+                        setup["setup_id"],
+                        {
+                            "signal_candidate_id": candidate["signal_candidate_id"],
+                            "symbol": symbol,
+                            "source_timeframe": "15m",
+                            "confirmation_time": candidate["confirmation_time"],
+                            "product_metadata": product_snapshot,
+                            "risk_sizing": sizing,
+                            "paper_position_created": False,
+                            "live_order_placed": False,
+                        },
+                    )
                 log.info(
                     "%s active %s CRT setup=%s confluence=%s",
                     symbol, setup["direction"], setup["setup_id"],
