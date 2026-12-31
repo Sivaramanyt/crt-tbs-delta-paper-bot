@@ -56,3 +56,16 @@ def test_model1_candidate_rejects_tbs_outside_active_window():
         [29_700, 91, 94, 90.5, 92.5, 1],
     ])
     assert model1_candidates(setup(), candles, candles) == []
+
+def test_only_earliest_valid_primary_signal_is_returned_for_one_crt():
+    candles = frame([
+        [28_800, 90.5, 92, 89, 91, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
+        [30_600, 90.5, 93, 88, 91, 1],
+        [31_500, 91, 95, 90, 94, 1],
+    ])
+    found = model1_candidates(setup(), candles, candles)
+    assert len(found) == 1
+    assert found[0]["tbs_time"] == 28_800
+    assert found[0]["confirmation_time"] == 29_700
+    assert found[0]["entry_stage"] == "15m_primary"
