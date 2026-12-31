@@ -9,6 +9,8 @@ from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
 from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates
+from strategy.entry_engine import EntryState
+from strategy.tbs import TBSSetup
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("crt-tbs-paper")
@@ -78,6 +80,17 @@ def main():
 
             for setup in setups:
                 store.save_setup_once(setup["setup_id"], setup)
+                entry_state = store.get_or_create_entry_state(
+                    setup["setup_id"], setup["direction"]
+                )
+                activation_event = f'{setup["setup_id"]}:setup_activated'
+                if not entry_state.events:
+                    entry_state.events.append("setup_activated")
+                    store.save_entry_state_event(
+                        entry_state, activation_event, "setup_activated",
+                        setup["active_from"], {"symbol": symbol},
+                    )
+
                 for timeframe, frame in (("15m", fifteen), ("5m", five)):
                     if frame.empty:
                         continue
@@ -88,6 +101,27 @@ def main():
                             log.info(
                                 "%s %s TBS candidate detected at %s",
                                 symbol, timeframe, candidate["time"],
+                            )
+                        # Record the first 15M TBS in the durable entry state.
+                        # 5M candidates remain observations until missed-entry
+                        # timing is formally specified.
+                        if timeframe == "15m" and entry_state.record_15m_tbs(
+                            TBSSetup(
+                                direction=candidate["direction"],
+                                time=candidate["time"],
+                                high=candidate["high"],
+                                low=candidate["low"],
+                                close=candidate["close"],
+                                crt_high=candidate["crt_high"],
+                                crt_low=candidate["crt_low"],
+                            )
+                        ):
+                            store.save_entry_state_event(
+                                entry_state,
+                                f'{setup["setup_id"]}:15m_tbs:{candidate["time"]}',
+                                "15m_tbs_marked",
+                                candidate["time"],
+                                {"high": candidate["high"], "low": candidate["low"]},
                             )
 
                 # Primary 15M Model #1 is journaled for review only.
