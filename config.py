@@ -24,8 +24,6 @@ class Settings:
             raise ValueError("Only BOT_MODE=paper is supported.")
         if self.risk_budget <= 0 or self.leverage <= 0 or not self.risk_currency:
             raise ValueError("Risk budget, currency and leverage must be configured positively.")
-        if self.risk_budget <= 0 or self.leverage <= 0:
-            raise ValueError("Risk and leverage must be positive.")
         if not self.markets:
             raise ValueError("At least one market is required.")
 
