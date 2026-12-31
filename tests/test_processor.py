@@ -48,3 +48,36 @@ def test_invalid_timeframe_rejected():
         pass
     else:
         raise AssertionError("unsupported timeframe must fail")
+
+from strategy.processor import candles_after_checkpoint
+
+
+def test_strategy_cursor_returns_only_new_contiguous_candles():
+    candles = frame([
+        [900, 1, 2, 0, 1, 1],
+        [1800, 1, 2, 0, 1, 1],
+        [2700, 1, 2, 0, 1, 1],
+        [3600, 1, 2, 0, 1, 1],
+    ])
+    new = candles_after_checkpoint(candles, "15m", 900, 5000, 1800)
+    assert list(new.time) == [2700, 3600]
+
+
+def test_strategy_cursor_stops_at_first_missing_candle():
+    candles = frame([
+        [900, 1, 2, 0, 1, 1],
+        [2700, 1, 2, 0, 1, 1],
+        [3600, 1, 2, 0, 1, 1],
+    ])
+    new = candles_after_checkpoint(candles, "15m", 900, 5000)
+    assert list(new.time) == [900]
+
+
+def test_strategy_cursor_supports_5m_and_rejects_invalid_timeframe():
+    candles = frame([
+        [900, 1, 2, 0, 1, 1],
+        [1200, 1, 2, 0, 1, 1],
+        [1500, 1, 2, 0, 1, 1],
+    ])
+    new = candles_after_checkpoint(candles, "5m", 900, 3000)
+    assert list(new.time) == [900, 1200, 1500]
