@@ -11,6 +11,7 @@ class Store:
         self.db.setups.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.trades.create_index([("trade_id", ASCENDING)], unique=True)
         self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
+        self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -34,6 +35,13 @@ class Store:
     def save_tbs_candidate_once(self, candidate):
         return self.db.tbs_candidates.update_one(
             {"candidate_id": candidate["candidate_id"]},
+            {"$setOnInsert": candidate},
+            upsert=True,
+        )
+
+    def save_signal_candidate_once(self, candidate):
+        return self.db.signal_candidates.update_one(
+            {"signal_candidate_id": candidate["signal_candidate_id"]},
             {"$setOnInsert": candidate},
             upsert=True,
         )
