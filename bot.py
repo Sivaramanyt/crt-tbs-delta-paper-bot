@@ -124,11 +124,25 @@ def main():
                                 {"high": candidate["high"], "low": candidate["low"]},
                             )
 
-                # Primary 15M Model #1 is journaled for review only.
-                signals = model1_candidates(setup, fifteen, fifteen)
+                # Evaluate Model #1 against the exact 15M TBS persisted in
+                # EntryState, never a later independent TBS candidate.
+                signals = []
+                if entry_state.fifteen_tbs is not None and not fifteen.empty:
+                    primary_tbs_frame = fifteen[
+                        fifteen["time"] == entry_state.fifteen_tbs.time
+                    ]
+                    signals = model1_candidates(setup, primary_tbs_frame, fifteen)
                 for candidate in signals:
                     result = store.save_signal_candidate_once(candidate)
                     if result.upserted_id is not None:
+                        entry_state.events.append("15m_model1_signal_candidate")
+                        store.save_entry_state_event(
+                            entry_state,
+                            candidate["signal_candidate_id"] + ":detected",
+                            "15m_model1_signal_candidate",
+                            candidate["confirmation_time"],
+                            {"rr": candidate["rr"]},
+                        )
                         log.info(
                             "%s 15m Model #1 signal candidate at %s (%.2fR)",
                             symbol, candidate["confirmation_time"], candidate["rr"],
