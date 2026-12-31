@@ -14,6 +14,7 @@ class Store:
         self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.entry_states.create_index([("setup_id", ASCENDING)], unique=True)
+        self.db.sizing_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -47,6 +48,19 @@ class Store:
             {"setup_id": candidate["setup_id"]},
             {"$setOnInsert": candidate},
             upsert=True,
+        )
+
+    def save_sizing_candidate(self, setup_id, document):
+        """Upsert the latest paper sizing preview; never create a trade."""
+        self.db.sizing_candidates.update_one(
+            {"setup_id": setup_id},
+            {"$set": {"setup_id": setup_id, **document}},
+            upsert=True,
+        )
+
+    def sizing_candidate(self, setup_id):
+        return self.db.sizing_candidates.find_one(
+            {"setup_id": setup_id}, {"_id": 0}
         )
 
     def get_or_create_entry_state(self, setup_id, direction):
