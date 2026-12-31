@@ -15,6 +15,8 @@ class Store:
         self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.entry_states.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.sizing_candidates.create_index([("setup_id", ASCENDING)], unique=True)
+        self.db.paper_orders.create_index([("order_id", ASCENDING)], unique=True)
+        self.db.paper_orders.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -62,6 +64,39 @@ class Store:
         return self.db.sizing_candidates.find_one(
             {"setup_id": setup_id}, {"_id": 0}
         )
+
+    def save_pending_order_once(self, order):
+        """Create one pending paper order per CRT setup; never send an exchange order."""
+        return self.db.paper_orders.update_one(
+            {"setup_id": order["setup_id"]},
+            {"$setOnInsert": order},
+            upsert=True,
+        )
+
+    def paper_order(self, order_id):
+        return self.db.paper_orders.find_one(
+            {"order_id": order_id}, {"_id": 0}
+        )
+
+    def update_pending_order(self, order_id, expected_last_time, updated_order):
+        """Compare-and-set one pending order to keep candle evaluation idempotent."""
+        fields = {
+            key: value for key, value in updated_order.items()
+            if key not in ("_id", "order_id", "setup_id")
+        }
+        return self.db.paper_orders.update_one(
+            {
+                "order_id": order_id,
+                "status": "pending",
+                "last_evaluated_candle_time": int(expected_last_time),
+            },
+            {"$set": fields},
+        )
+
+    def pending_paper_orders(self, setup_id):
+        return list(self.db.paper_orders.find(
+            {"setup_id": setup_id, "status": "pending"}, {"_id": 0}
+        ))
 
     def get_or_create_entry_state(self, setup_id, direction):
         from strategy.entry_engine import EntryState
