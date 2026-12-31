@@ -69,3 +69,33 @@ def test_only_earliest_valid_primary_signal_is_returned_for_one_crt():
     assert found[0]["tbs_time"] == 28_800
     assert found[0]["confirmation_time"] == 29_700
     assert found[0]["entry_stage"] == "15m_primary"
+
+
+def test_model1_diagnostic_reports_low_reward_risk():
+    from strategy.processor import model1_diagnostic
+    setup_data = {
+        "setup_id": "XAUTUSD:short:1", "symbol": "XAUTUSD",
+        "direction": "short", "crt_high": 3572.63, "crt_low": 3543.23,
+        "active_from": 100, "active_until": 10000,
+    }
+    candles = frame([
+        [100, 3568, 3572.63, 3562.91, 3566.36, 1],
+        [1000, 3564, 3567, 3560, 3562.5, 1],
+    ])
+    result = model1_diagnostic(setup_data, candles.iloc[:1], candles)
+    assert result["status"] == "rejected"
+    assert result["reason"] == "reward_risk_below_minimum"
+    assert result["five_minute_fallback_status"] == "not_enabled"
+
+
+def test_model1_diagnostic_waits_without_later_closed_candle():
+    from strategy.processor import model1_diagnostic
+    setup_data = {
+        "setup_id": "XAUTUSD:short:1", "symbol": "XAUTUSD",
+        "direction": "short", "crt_high": 3572.63, "crt_low": 3543.23,
+        "active_from": 100, "active_until": 10000,
+    }
+    candles = frame([[100, 3568, 3572.63, 3562.91, 3566.36, 1]])
+    result = model1_diagnostic(setup_data, candles, candles)
+    assert result["status"] == "waiting"
+    assert result["reason"] == "no_later_closed_15m_candle"
