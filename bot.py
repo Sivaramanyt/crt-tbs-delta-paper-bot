@@ -12,6 +12,7 @@ from strategy.processor import active_crt_setups, tbs_candidates, model1_candida
 from strategy.tbs import TBSSetup
 from execution.paper_trader import (
     size_paper_trade, make_pending_limit_order, evaluate_pending_limit_order,
+    evaluate_open_paper_position,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -328,8 +329,59 @@ def main():
                     if current_order["status"] != "pending":
                         break
 
+            # Manage already-filled positions independently of whether
+            # their CRT setup is still active. Use the full persisted candle
+            # history and stop at the first missing 15M candle.
+            for position in store.open_paper_positions_for_symbol(symbol):
+                first_after_fill = int(position["fill_time"]) + 900
+                position_candles = pd.DataFrame(store.candles_between(
+                    symbol, "15m", first_after_fill, now + 1
+                ))
+                if position_candles.empty:
+                    continue
+                contiguous = candles_after_checkpoint(
+                    position_candles, "15m", first_after_fill, now + 900,
+                    int(position["last_evaluated_candle_time"]),
+                )
+                current_position = position
+                for candle_row in contiguous.itertuples(index=False):
+                    advanced = evaluate_open_paper_position(
+                        current_position, candle_row._asdict()
+                    )
+                    expected_time = int(
+                        current_position["last_evaluated_candle_time"]
+                    )
+                    # Save the immutable closed-trade journal first. Its
+                    # trade_id is unique, so a retry cannot duplicate it.
+                    if advanced.get("status") == "closed":
+                        store.save_trade_once(
+                            current_position["order_id"],
+                            {
+                                **advanced,
+                                "side": advanced["direction"],
+                                "entry": advanced["fill_price"],
+                                "exit": advanced["exit_price"],
+                                "created_at": int(advanced["fill_time"]),
+                                "closed_at": int(advanced["exit_time"]),
+                            },
+                        )
+                    saved = store.update_open_position(
+                        current_position["order_id"], expected_time, advanced
+                    )
+                    if saved.modified_count != 1:
+                        break
+                    current_position = advanced
+                    log.info(
+                        "%s paper position %s -> %s at candle %s (%s)",
+                        symbol, current_position["order_id"],
+                        current_position["status"], int(candle_row.time),
+                        current_position.get("resolution_reason"),
+                    )
+                    if current_position["status"] != "open":
+                        break
+
         log.info(
-            "Scan complete. mode=%s; TBS and pending paper orders were journaled; "
+            "Scan complete. mode=%s; pending orders and paper positions reconciled; "
             "no live orders or exchange order calls were made.",
             settings.mode,
         )
