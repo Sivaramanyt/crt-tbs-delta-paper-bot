@@ -107,12 +107,12 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 <section class="panel"><div class="panel-head"><h2>Realized paper performance</h2><span class="muted small" id="updated">Waiting for data…</span></div><div class="pnl-grid" id="pnlGrid"><div class="muted">No closed trades recorded yet.</div></div></section>
 <section class="panel"><div class="panel-head"><h2>Trade activity</h2><span class="muted small">Latest 200 records per section</span></div>
 <nav class="tabs">
-<button class="tab active" data-tab="pending_orders">Pending orders</button><button class="tab" data-tab="open_positions">Open positions</button><button class="tab" data-tab="closed_trades">Closed trades</button><button class="tab" data-tab="manual_review">Manual review</button><button class="tab" data-tab="crt_setups">CRT setups</button><button class="tab" data-tab="tbs_candidates">TBS candidates</button><button class="tab" data-tab="model1_candidates">Model #1</button><button class="tab" data-tab="sizing_candidates">Sizing previews</button>
+<button class="tab active" data-tab="pending_orders">Pending orders</button><button class="tab" data-tab="open_positions">Open positions</button><button class="tab" data-tab="closed_trades">Closed trades</button><button class="tab" data-tab="manual_review">Manual review</button><button class="tab" data-tab="crt_setups">CRT setups</button><button class="tab" data-tab="tbs_candidates">TBS candidates</button><button class="tab" data-tab="model1_candidates">Model #1</button><button class="tab" data-tab="model1_diagnostics">Model #1 diagnostics</button><button class="tab" data-tab="sizing_candidates">Sizing previews</button>
 </nav><div class="table-wrap" id="tableArea"></div></section>
 <footer>Values are simulated estimates. Fees use the conservative taker-fee assumption recorded by the paper engine. Missing candle data can delay position resolution; the dashboard does not invent fills or exits.</footer>
 </main>
 <script>
-const labels={pending_orders:"Pending orders",open_positions:"Open positions",closed_trades:"Closed trades",manual_review:"Manual review",crt_setups:"CRT setups",tbs_candidates:"TBS candidates",model1_candidates:"Model #1 candidates",sizing_candidates:"Sizing previews"};
+const labels={pending_orders:"Pending orders",open_positions:"Open positions",closed_trades:"Closed trades",manual_review:"Manual review",crt_setups:"CRT setups",tbs_candidates:"TBS candidates",model1_candidates:"Model #1 candidates",model1_diagnostics:"Model #1 diagnostics",sizing_candidates:"Sizing previews"};
 let snapshot=null,activeTab="pending_orders";
 const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=v=>v===null||v===undefined?"—":Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
@@ -127,6 +127,7 @@ manual_review:[["symbol","Market"],["direction","Side"],["fill_price","Entry"],[
 crt_setups:[["symbol","Market"],["direction","Bias"],["crt_high","CRT high"],["crt_low","CRT low"],["equilibrium","Midpoint"],["active_from","Active from"],["active_until","Expires"],["status","Status"]],
 tbs_candidates:[["symbol","Market"],["timeframe","TF"],["direction","Bias"],["time","Candle time"],["high","TBS high"],["low","TBS low"],["close","Close"],["status","Status"]],
 model1_candidates:[["symbol","Market"],["direction","Bias"],["source_timeframe","TF"],["tbs_time","TBS time"],["confirmation_time","Confirmed at"],["entry_reference","Entry"],["stop_reference","Stop"],["target_reference","Target"],["rr","R:R"],["status","Status"]],
+model1_diagnostics:[["symbol","Market"],["direction","Bias"],["tbs_time","TBS time"],["status","Result"],["reason","Reason"],["confirmation_candles_evaluated","15M candles checked"],["best_confirmation_close","Best close"],["best_rr","Best R:R"],["five_minute_fallback_status","5M fallback"]],
 sizing_candidates:[["symbol","Market"],["source_timeframe","TF"],["confirmation_time","Signal time"],["risk_sizing.status","Sizing"],["risk_sizing.quantity","Qty"],["risk_sizing.estimated_total_risk","Est. risk"],["paper_position_created","Position created"]]
 }[tab]}
 function valueAt(row,path){return path.split(".").reduce((value,key)=>value==null?undefined:value[key],row)}
