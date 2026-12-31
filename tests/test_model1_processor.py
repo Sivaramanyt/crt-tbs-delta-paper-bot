@@ -1,0 +1,71 @@
+import pandas as pd
+
+from strategy.processor import model1_candidates
+
+
+def frame(rows):
+    return pd.DataFrame(rows, columns=["time", "open", "high", "low", "close", "volume"])
+
+
+def setup():
+    return {
+        "setup_id": "XRPUSD:long:0:14400",
+        "symbol": "XRPUSD",
+        "direction": "long",
+        "crt_high": 100,
+        "crt_low": 90,
+        "active_from": 28_800,
+        "active_until": 43_200,
+    }
+
+
+def test_primary_model1_signal_is_candidate_only_and_uses_first_confirmation():
+    candles = frame([
+        [28_800, 90.5, 92, 89, 91, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
+        [30_600, 93, 95, 92, 94, 1],
+    ])
+    found = model1_candidates(setup(), candles, candles)
+    assert len(found) == 1
+    assert found[0]["tbs_time"] == 28_800
+    assert found[0]["confirmation_time"] == 29_700
+    assert found[0]["status"] == "signal_candidate_only"
+    assert found[0]["rr"] >= 2
+    assert found[0]["rule_version"] == "provisional_close_beyond_tbs_extreme_v1"
+
+
+def test_model1_candidate_rejects_confirmation_outside_crt_window():
+    candles = frame([
+        [28_800, 90.5, 92, 89, 91, 1],
+        [43_200, 91, 94, 90.5, 93, 1],
+    ])
+    assert model1_candidates(setup(), candles, candles) == []
+
+
+def test_model1_candidates_only_allow_15m_primary():
+    try:
+        model1_candidates(setup(), frame([]), frame([]), timeframe="5m")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("5m fallback is not enabled in this phase")
+
+def test_model1_candidate_rejects_tbs_outside_active_window():
+    candles = frame([
+        [28_500, 90.5, 92, 89, 91, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
+    ])
+    assert model1_candidates(setup(), candles, candles) == []
+
+def test_only_earliest_valid_primary_signal_is_returned_for_one_crt():
+    candles = frame([
+        [28_800, 90.5, 92, 89, 91, 1],
+        [29_700, 91, 94, 90.5, 92.5, 1],
+        [30_600, 90.5, 93, 88, 91, 1],
+        [31_500, 91, 95, 90, 94, 1],
+    ])
+    found = model1_candidates(setup(), candles, candles)
+    assert len(found) == 1
+    assert found[0]["tbs_time"] == 28_800
+    assert found[0]["confirmation_time"] == 29_700
+    assert found[0]["entry_stage"] == "15m_primary"
