@@ -129,6 +129,8 @@ def pending_long_order():
         "risk_currency": "USD",
         "estimated_total_risk": "4",
         "estimated_margin": "20",
+        "contract_value": "1",
+        "taker_fee_rate": "0.001",
     }
     return make_pending_limit_order(candidate, sizing, active_until=4500)
 
