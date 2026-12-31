@@ -77,3 +77,52 @@ def tbs_candidates(setup, candles, timeframe):
             "status": "candidate_only",
         })
     return candidates
+
+
+def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min_rr=2.0):
+    """Journal the first qualifying Model #1 close after each TBS.
+
+    Review-only candidates; no fills or positions. The close-beyond-extreme
+    rule is provisional pending screenshot verification. No 5M fallback.
+    """
+    from strategy.tbs import model1_confirmation
+
+    if timeframe != "15m":
+        raise ValueError("Only the 15m primary Model #1 scan is enabled")
+    if tbs_frame.empty or confirmation_frame.empty:
+        return []
+    confirmations = confirmation_frame.sort_values("time").drop_duplicates("time")
+    found = []
+    rows = tbs_frame.sort_values("time").drop_duplicates("time")
+    for row in rows.itertuples(index=False):
+        tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
+        if tbs is None:
+            continue
+        for confirm in confirmations.itertuples(index=False):
+            confirm_time = int(confirm.time)
+            if confirm_time <= tbs.time:
+                continue
+            if not setup["active_from"] <= confirm_time < setup["active_until"]:
+                continue
+            signal = model1_confirmation(tbs, confirm, min_rr=min_rr)
+            if signal is None:
+                continue
+            found.append({
+                "signal_candidate_id": f'{setup["setup_id"]}:15m:model1:{tbs.time}:{signal.confirmation_time}',
+                "setup_id": setup["setup_id"],
+                "symbol": setup["symbol"],
+                "source_timeframe": "15m",
+                "direction": signal.direction,
+                "tbs_time": tbs.time,
+                "confirmation_time": signal.confirmation_time,
+                "entry_reference": signal.entry,
+                "stop_reference": signal.stop,
+                "target_reference": signal.target,
+                "risk_per_unit": signal.risk_per_unit,
+                "reward_per_unit": signal.reward_per_unit,
+                "rr": signal.rr,
+                "status": "signal_candidate_only",
+                "rule_version": "provisional_close_beyond_tbs_extreme_v1",
+            })
+            break
+    return found
