@@ -37,9 +37,10 @@ The exact screenshot-level Model #1 and TBS candle rules remain provisional and 
 - Initial 4H CRT detector, key-level annotation, and 15M → 5M fallback state machine.
 - Active-window CRT scanning and idempotent journaling of 15M/5M TBS candidates.
 - Provisional 15M primary Model #1 close-confirmation candidates, stored separately with duplicate protection and explicit review-only status.
+- MongoDB-persisted entry-state snapshots and an idempotent per-setup event log; the first 15M TBS is retained across scheduled runs.
 - Basic paper-trade geometry validation and trade-journal storage helpers.
 
-The scanner evaluates closed 15M candles in chronological order and journals only the earliest qualifying primary Model #1 signal candidate per CRT setup, using the provisional close-beyond-TBS-extreme rule and a minimum 2R geometry check. MongoDB enforces one persisted primary candidate per setup. These are **not fills or paper positions**. The 5M fallback sequence is not automated yet; missed-entry timing must be confirmed before enabling it. The scanner still does **not** process every unprocessed candle from a durable strategy cursor, create paper positions, or maintain a reconciled open/closed trade lifecycle. Tick/contract-aware sizing, exact screenshot-level TBS/Model #1 rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
+The scanner evaluates closed 15M candles in chronological order, retains the first 15M TBS in a durable entry-state record, and evaluates Model #1 against that exact TBS. It journals the earliest qualifying primary signal candidate per CRT setup using the provisional close-beyond-TBS-extreme rule and a minimum 2R geometry check. MongoDB stores versioned state snapshots and idempotent state events. These are **not fills or paper positions**. The 5M fallback sequence is not automated yet; missed-entry timing must be confirmed before enabling it. The scanner still does **not** process every unprocessed candle from a durable strategy cursor, create paper positions, or maintain a reconciled open/closed trade lifecycle. Tick/contract-aware sizing, exact screenshot-level TBS/Model #1 rules, dashboard charts, and end-to-end paper execution remain follow-up phases.
 
 ## Services
 - GitHub Actions: scheduled scan every five minutes (UTC; schedule delays are possible).
