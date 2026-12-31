@@ -231,5 +231,49 @@ class Store:
             .limit(limit)
         )
 
+
+    def dashboard_snapshot(self, limit=200):
+        """Read-only dashboard view of paper orders and the closed trade journal."""
+        limit = max(1, min(int(limit), 500))
+        pending = list(self.db.paper_orders.find(
+            {"status": "pending"}, {"_id": 0}
+        ).sort("created_at", -1).limit(limit))
+        opened = list(self.db.paper_orders.find(
+            {"status": "open"}, {"_id": 0}
+        ).sort("fill_time", -1).limit(limit))
+        manual_review = list(self.db.paper_orders.find(
+            {"status": "manual_review"}, {"_id": 0}
+        ).sort("last_evaluated_candle_time", -1).limit(limit))
+        closed = list(self.db.trades.find(
+            {}, {"_id": 0}
+        ).sort("closed_at", -1).limit(limit))
+        totals = {}
+        for trade in closed:
+            currency = str(trade.get("pnl_currency") or "UNKNOWN")
+            row = totals.setdefault(currency, {
+                "trades": 0, "wins": 0, "losses": 0,
+                "gross_pnl": 0.0, "fees": 0.0, "net_pnl": 0.0,
+            })
+            net = float(trade.get("net_pnl") or 0)
+            row["trades"] += 1
+            row["wins"] += int(net > 0)
+            row["losses"] += int(net < 0)
+            row["gross_pnl"] += float(trade.get("gross_pnl") or 0)
+            row["fees"] += float(trade.get("total_fees") or 0)
+            row["net_pnl"] += net
+        return {
+            "pending_orders": pending,
+            "open_positions": opened,
+            "closed_trades": closed,
+            "manual_review": manual_review,
+            "summary": {
+                "pending_count": self.db.paper_orders.count_documents({"status": "pending"}),
+                "open_count": self.db.paper_orders.count_documents({"status": "open"}),
+                "closed_count": self.db.trades.count_documents({}),
+                "manual_review_count": self.db.paper_orders.count_documents({"status": "manual_review"}),
+                "pnl_by_currency": totals,
+            },
+        }
+
     def close(self):
         self.client.close()
