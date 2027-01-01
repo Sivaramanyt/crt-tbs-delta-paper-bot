@@ -162,13 +162,15 @@ def model1_candidates(setup, tbs_frame, confirmation_frame, timeframe="15m", min
     return found
 
 def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min_rr=2.0):
-    """Explain the primary 15M Model #1 outcome without changing signal logic."""
-    from strategy.tbs import detect_tbs
+    """Explain Model #1 using the exact confirmation function used by signals."""
+    from strategy.tbs import model1_confirmation
+
     if timeframe != "15m":
         raise ValueError("Diagnostics currently evaluate only the 15m primary setup")
     if tbs_frame.empty:
         return None
-    row = tbs_frame.sort_values("time").iloc[0]
+    rows = tbs_frame.sort_values("time").drop_duplicates("time")
+    row = rows.iloc[0]
     tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
     if tbs is None:
         return None
@@ -188,32 +190,25 @@ def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min
     }
     if not later:
         return {**base, "status": "waiting", "reason": "no_later_closed_15m_candle"}
-    breakout = []
-    for candle in later:
-        close = float(candle.close)
-        if (tbs.direction == "short" and close >= tbs.low) or (tbs.direction == "long" and close <= tbs.high):
-            continue
-        if tbs.direction == "short":
-            risk, reward = tbs.high - close, close - tbs.crt_low
-        else:
-            risk, reward = close - tbs.low, tbs.crt_high - close
-        if risk > 0 and reward > 0:
-            breakout.append({"time": int(candle.time), "close": close, "rr": reward / risk})
-    if not breakout:
-        return {**base, "status": "rejected", "reason": "no_close_beyond_tbs_extreme",
-                "best_confirmation_close": None, "best_rr": None}
-    best = max(breakout, key=lambda item: item["rr"])
-    qualified = [item for item in breakout if item["rr"] >= min_rr]
-    if qualified:
-        best = max(qualified, key=lambda item: item["rr"])
-        status, reason = "qualified", "confirmation_and_minimum_rr_passed"
-    else:
-        status, reason = "rejected", "reward_risk_below_minimum"
-    return {**base, "status": status, "reason": reason,
-            "best_confirmation_time": best["time"],
-            "best_confirmation_close": best["close"],
-            "best_rr": round(float(best["rr"]), 6)}
 
+    # Do not reimplement breakout or RR rules here. The signal generator and
+    # diagnostic must agree because both call model1_confirmation().
+    for candle in later:
+        signal = model1_confirmation(tbs, candle, min_rr=min_rr)
+        if signal is not None:
+            return {
+                **base, "status": "qualified",
+                "reason": "confirmation_and_minimum_rr_passed",
+                "best_confirmation_time": signal.confirmation_time,
+                "best_confirmation_close": float(signal.entry),
+                "best_rr": round(float(signal.rr), 6),
+            }
+
+    return {
+        **base, "status": "rejected",
+        "reason": "no_qualifying_model1_confirmation",
+        "best_confirmation_close": None, "best_rr": None,
+    }
 
 def fallback_model1_candidates(setup, tbs_frame, confirmation_frame, entry_stage,
                                min_rr=2.0, after_time=None):
