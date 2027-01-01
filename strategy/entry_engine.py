@@ -95,3 +95,12 @@ class EntryState:
             return None
         signal = model1_confirmation(fresh_tbs, confirmation_candle, min_rr)
         return self._finish(signal, "5m_fallback_2_entry")
+
+    def paper_filled(self):
+        """Lock the CRT setup after any stage's simulated order fills."""
+        if self.traded:
+            return False
+        self.traded = True
+        self.stage = "completed"
+        self.events.append("paper_entry_filled")
+        return True
