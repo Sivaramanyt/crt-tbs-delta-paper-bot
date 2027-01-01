@@ -110,7 +110,7 @@ def test_fallback_candidate_respects_activation_time():
     original_tbs = frame([[300, 92, 95, 89, 93, 1]])
     five_minute = frame([
         [600, 93, 97, 92, 96, 1],
-        [900, 93, 98, 92, 97, 1],
+        [900, 93, 98, 92, 96, 1],
     ])
     found = fallback_model1_candidates(
         setup, original_tbs, five_minute, "5m_fallback_1",
