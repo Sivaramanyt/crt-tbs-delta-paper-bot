@@ -308,13 +308,17 @@ def main():
                     if advanced["status"] == "open":
                         changed = entry_state.paper_filled()
                         if changed:
-                            store.save_entry_state_event(
+                            saved_state = store.save_entry_state_event(
                                 entry_state,
                                 f'{setup["setup_id"]}:paper_filled:{pending["order_id"]}',
                                 "paper_entry_filled", event_time,
                                 {"order_id": pending["order_id"], "entry_stage": pending.get("entry_stage")},
                                 expected_stage=old_stage,
                             )
+                            if not saved_state:
+                                entry_state = store.get_or_create_entry_state(
+                                    setup["setup_id"], setup["direction"]
+                                )
                     elif advanced["status"] == "missed" or advanced["status"] == "invalidated":
                         if old_stage == "15m_primary":
                             entry_state.mark_15m_missed(event_time + interval)
