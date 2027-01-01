@@ -235,7 +235,11 @@ def fallback_model1_candidates(setup, tbs_frame, confirmation_frame, entry_stage
     for row in rows.itertuples(index=False):
         if not setup["active_from"] <= int(row.time) < setup["active_until"]:
             continue
-        if after_time is not None and int(row.time) < int(after_time):
+        if (
+            entry_stage == "5m_fallback_2"
+            and after_time is not None
+            and int(row.time) < int(after_time)
+        ):
             continue
         tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
         if tbs is None:
