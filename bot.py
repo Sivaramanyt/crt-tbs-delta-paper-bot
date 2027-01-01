@@ -13,6 +13,7 @@ from strategy.processor import (
     fallback_model1_candidates, candles_after_checkpoint,
 )
 from strategy.tbs import TBSSetup
+from strategy.entry_engine import EntryState
 from execution.paper_trader import (
     size_paper_trade, make_pending_limit_order, evaluate_pending_limit_order,
     evaluate_open_paper_position,
@@ -207,8 +208,14 @@ def main():
                     and not primary_tbs_frame.empty
                     and not processed_five.empty
                 ):
+                    # Fallback 1 is the first eligible closed 5M confirmation
+                    # using the original 15M TBS. If it is missed, fallback 2
+                    # starts from the next 5M candle and requires a fresh TBS.
+                    first_fallback_candle = processed_five[
+                        processed_five["time"] >= int(entry_state.stage_activated_at or setup["active_from"])
+                    ].sort_values("time").head(1)
                     signals = fallback_model1_candidates(
-                        setup, primary_tbs_frame, processed_five,
+                        setup, primary_tbs_frame, first_fallback_candle,
                         "5m_fallback_1", min_rr=2.0,
                         after_time=entry_state.stage_activated_at,
                     )
@@ -278,6 +285,39 @@ def main():
                             "entry_stage", "15m_primary"
                         )
                         store.save_pending_order_once(pending_order)
+
+                # If the first eligible same-level 5M fallback candle closes
+                # without a sizeable paper order, activate the fresh-5M-TBS
+                # fallback. A pending order or manual-review outcome blocks it.
+                if (
+                    entry_state.stage == "5m_fallback_1"
+                    and not store.pending_paper_orders(setup["setup_id"])
+                    and not store.has_manual_review_orders(setup["setup_id"])
+                ):
+                    eligible_five = processed_five[
+                        processed_five["time"] >= int(entry_state.stage_activated_at or setup["active_from"])
+                    ].sort_values("time")
+                    if not eligible_five.empty:
+                        missed_time = int(eligible_five.iloc[0]["time"])
+                        old_stage = entry_state.stage
+                        activation_time = missed_time + 300
+                        entry_state.fallback1_missed(activation_time)
+                        saved_state = store.save_entry_state_event(
+                            entry_state,
+                            f'{setup["setup_id"]}:5m_fallback_1_missed:{missed_time}',
+                            "5m_fallback_1_missed", missed_time,
+                            {"reason": "first_same_level_5m_confirmation_closed_without_pending_order"},
+                            expected_stage=old_stage,
+                        )
+                        if not saved_state:
+                            entry_state = store.get_or_create_entry_state(
+                                setup["setup_id"], setup["direction"]
+                            )
+                        else:
+                            log.info(
+                                "%s 5M same-level fallback missed; fresh 5M TBS fallback activated at %s",
+                                symbol, activation_time,
+                            )
 
                 # If the first post-TBS 15M candle closed without a valid,
                 # sizeable primary paper order, the primary opportunity is missed.
@@ -430,6 +470,32 @@ def main():
                     )
                     if current_order["status"] != "pending":
                         break
+
+            # Close unfinished entry states whose CRT window has expired.
+            # Pending orders are reconciled above; ambiguous fills stay visible
+            # in manual review and are deliberately not auto-advanced.
+            for document in store.unfinished_entry_states_for_symbol(symbol):
+                active_until = document.get("active_until")
+                setup_id = document["setup_id"]
+                if active_until is None or now < int(active_until):
+                    continue
+                if store.pending_paper_orders(setup_id) or store.has_manual_review_orders(setup_id):
+                    continue
+                state = EntryState.from_document(document)
+                old_stage = state.stage
+                if not state.expire():
+                    continue
+                saved_state = store.save_entry_state_event(
+                    state,
+                    f"{setup_id}:entry_window_expired:{int(active_until)}",
+                    "entry_window_expired", int(active_until),
+                    {"reason": "crt_entry_window_closed"},
+                    expected_stage=old_stage,
+                )
+                if not saved_state:
+                    log.info("%s entry expiry CAS lost for %s; another scan updated it", symbol, setup_id)
+                else:
+                    log.info("%s entry lifecycle expired for %s", symbol, setup_id)
 
             # Manage already-filled positions independently of whether
             # their CRT setup is still active. Use the full persisted candle
