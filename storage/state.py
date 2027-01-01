@@ -162,6 +162,7 @@ class Store:
                 "$set": {
                     "direction": snapshot["direction"],
                     "stage": snapshot["stage"],
+                    "stage_activated_at": snapshot.get("stage_activated_at"),
                     "fifteen_tbs": snapshot["fifteen_tbs"],
                     "traded": snapshot["traded"],
                     "events": snapshot["events"],
