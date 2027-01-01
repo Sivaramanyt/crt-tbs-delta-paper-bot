@@ -8,7 +8,10 @@ from dotenv import load_dotenv
 from config import settings
 from market_data.delta_client import DeltaPublicClient
 from storage.state import Store
-from strategy.processor import active_crt_setups, tbs_candidates, model1_candidates, model1_diagnostic, candles_after_checkpoint
+from strategy.processor import (
+    active_crt_setups, tbs_candidates, model1_candidates, model1_diagnostic,
+    fallback_model1_candidates, candles_after_checkpoint,
+)
 from strategy.tbs import TBSSetup
 from execution.paper_trader import (
     size_paper_trade, make_pending_limit_order, evaluate_pending_limit_order,
@@ -152,26 +155,32 @@ def main():
                         symbol, timeframe, int(new_candles.iloc[-1]["time"]),
                     )
 
-                # Evaluate Model #1 against the exact 15M TBS persisted in
-                # EntryState, never a later independent TBS candidate.
-                signals = []
+                # Build the contiguous processed candle frames for each timeframe.
                 processed_fifteen = pd.DataFrame()
+                processed_five = pd.DataFrame()
                 primary_cursor = store.get_checkpoint(
                     f'strategy:{setup["setup_id"]}:15m'
                 )
-                if (
-                    entry_state.fifteen_tbs is not None
-                    and not fifteen.empty
-                    and primary_cursor is not None
-                ):
-                    # Never use a later confirmation candle beyond a gap-stopped
-                    # strategy cursor, even if that candle is already in MongoDB.
+                fallback_cursor = store.get_checkpoint(
+                    f'strategy:{setup["setup_id"]}:5m'
+                )
+                if not fifteen.empty and primary_cursor is not None:
                     processed_fifteen = fifteen[
                         fifteen["time"] <= int(primary_cursor)
                     ]
+                if not five.empty and fallback_cursor is not None:
+                    processed_five = five[
+                        five["time"] <= int(fallback_cursor)
+                    ]
+
+                primary_tbs_frame = pd.DataFrame()
+                if entry_state.fifteen_tbs is not None and not processed_fifteen.empty:
                     primary_tbs_frame = processed_fifteen[
                         processed_fifteen["time"] == entry_state.fifteen_tbs.time
                     ]
+
+                signals = []
+                if entry_state.stage == "15m_primary" and not primary_tbs_frame.empty:
                     signals = model1_candidates(
                         setup, primary_tbs_frame, processed_fifteen
                     )
@@ -181,31 +190,35 @@ def main():
                     if diagnostic:
                         store.save_model1_diagnostic(diagnostic)
                         log.info(
-                            "%s Model #1 diagnostic: status=%s reason=%s "
-                            "evaluated=%d best_rr=%s 5m_fallback=%s",
+                            "%s Model #1 diagnostic: status=%s reason=%s evaluated=%d best_rr=%s",
                             symbol, diagnostic["status"], diagnostic["reason"],
                             diagnostic["confirmation_candles_evaluated"],
                             diagnostic.get("best_rr"),
-                            diagnostic["five_minute_fallback_status"],
                         )
-                for candidate in signals:
-                    result = store.save_signal_candidate_once(candidate)
-                    if result.upserted_id is not None:
-                        entry_state.events.append("15m_model1_signal_candidate")
-                        store.save_entry_state_event(
-                            entry_state,
-                            candidate["signal_candidate_id"] + ":detected",
-                            "15m_model1_signal_candidate",
-                            candidate["confirmation_time"],
-                            {"rr": candidate["rr"]},
-                        )
-                        log.info(
-                            "%s 15m Model #1 signal candidate at %s (%.2fR)",
-                            symbol, candidate["confirmation_time"], candidate["rr"],
-                        )
+                elif (
+                    entry_state.stage == "5m_fallback_1"
+                    and not primary_tbs_frame.empty
+                    and not processed_five.empty
+                ):
+                    signals = fallback_model1_candidates(
+                        setup, primary_tbs_frame, processed_five,
+                        "5m_fallback_1", min_rr=2.0,
+                        after_time=entry_state.stage_activated_at,
+                    )
+                elif entry_state.stage == "5m_fallback_2" and not processed_five.empty:
+                    signals = fallback_model1_candidates(
+                        setup, processed_five, processed_five,
+                        "5m_fallback_2", min_rr=2.0,
+                        after_time=entry_state.stage_activated_at,
+                    )
 
-                    # Size a research-only preview using the current public
-                    # product metadata. This never creates a paper position.
+                for candidate in signals:
+                    store.save_signal_candidate_once(candidate)
+                    log.info(
+                        "%s %s Model #1 signal candidate at %s (%.2fR)",
+                        symbol, candidate["entry_stage"], candidate["confirmation_time"],
+                        candidate["rr"],
+                    )
                     product_snapshot = {
                         key: product.get(key) for key in (
                             "id", "symbol", "contract_type", "notional_type",
@@ -230,21 +243,17 @@ def main():
                             size_step=str(product.get("size_step", "1")),
                             min_size=str(product.get("min_order_size", "1")),
                         )
-                        log.info(
-                            "%s paper sizing preview: qty=%s estimated_risk=%s %s",
-                            symbol, sizing["quantity"], sizing["estimated_total_risk"],
-                            sizing["risk_currency"],
-                        )
                     except ValueError as exc:
                         sizing = {"status": "rejected", "reason": str(exc)}
-                        log.warning("%s sizing preview rejected: %s", symbol, exc)
+                        log.warning("%s %s sizing rejected: %s", symbol, candidate["entry_stage"], exc)
 
                     store.save_sizing_candidate(
                         setup["setup_id"],
                         {
                             "signal_candidate_id": candidate["signal_candidate_id"],
                             "symbol": symbol,
-                            "source_timeframe": "15m",
+                            "source_timeframe": candidate.get("source_timeframe", "15m"),
+                            "entry_stage": candidate.get("entry_stage", "15m_primary"),
                             "confirmation_time": candidate["confirmation_time"],
                             "product_metadata": product_snapshot,
                             "risk_sizing": sizing,
@@ -253,48 +262,85 @@ def main():
                         },
                     )
                     if sizing.get("status") == "sizing_candidate_only":
+                        interval = 300 if candidate.get("source_timeframe") == "5m" else 900
                         pending_order = make_pending_limit_order(
-                            candidate, sizing, setup["active_until"], timeframe_seconds=900
+                            candidate, sizing, setup["active_until"],
+                            timeframe_seconds=interval,
+                        )
+                        pending_order["entry_stage"] = candidate.get(
+                            "entry_stage", "15m_primary"
                         )
                         store.save_pending_order_once(pending_order)
 
-                # Option B: evaluate pending limit orders only against closed
-                # 15M candles after the confirmation candle. A gap-stopped
-                # cursor cannot be bypassed because processed_fifteen is
-                # bounded by the durable contiguous cursor above.
-                if not processed_fifteen.empty:
-                    for pending in store.pending_paper_orders(setup["setup_id"]):
-                        current_order = pending
-                        later_candles = processed_fifteen[
-                            processed_fifteen["time"] > int(
-                                current_order["last_evaluated_candle_time"]
+                # Option A: only the first fully closed candle after a signal
+                # can fill its simulated limit. If untouched, advance to the
+                # next fallback stage. Ambiguous candles remain manual review.
+                for pending in store.pending_paper_orders(setup["setup_id"]):
+                    order_tf = pending.get("timeframe", "15m")
+                    candle_frame = processed_five if order_tf == "5m" else processed_fifteen
+                    if candle_frame.empty:
+                        continue
+                    later = candle_frame[
+                        candle_frame["time"] > int(pending["last_evaluated_candle_time"])
+                    ].sort_values("time")
+                    if later.empty:
+                        continue
+                    candle_row = next(later.itertuples(index=False))
+                    candle = candle_row._asdict()
+                    advanced = evaluate_pending_limit_order(pending, candle)
+                    if advanced["status"] == "pending":
+                        advanced.update(
+                            status="missed",
+                            resolution_reason="next_closed_candle_did_not_fill",
+                        )
+                    elif advanced["status"] == "ambiguous_same_candle":
+                        advanced["status"] = "manual_review"
+                    expected_time = int(pending["last_evaluated_candle_time"])
+                    saved = store.update_pending_order(
+                        pending["order_id"], expected_time, advanced
+                    )
+                    if saved.modified_count != 1:
+                        continue
+
+                    old_stage = entry_state.stage
+                    interval = 300 if order_tf == "5m" else 900
+                    event_time = int(candle["time"])
+                    if advanced["status"] == "open":
+                        changed = entry_state.paper_filled()
+                        if changed:
+                            store.save_entry_state_event(
+                                entry_state,
+                                f'{setup["setup_id"]}:paper_filled:{pending["order_id"]}',
+                                "paper_entry_filled", event_time,
+                                {"order_id": pending["order_id"], "entry_stage": pending.get("entry_stage")},
+                                expected_stage=old_stage,
                             )
-                        ].sort_values("time")
-                        for candle_row in later_candles.itertuples(index=False):
-                            advanced = evaluate_pending_limit_order(
-                                current_order, candle_row._asdict()
+                    elif advanced["status"] == "missed" or advanced["status"] == "invalidated":
+                        if old_stage == "15m_primary":
+                            entry_state.mark_15m_missed(event_time + interval)
+                            event_type = "15m_entry_missed"
+                        elif old_stage == "5m_fallback_1":
+                            entry_state.fallback1_missed(event_time + interval)
+                            event_type = "5m_fallback_1_missed"
+                        else:
+                            event_type = None
+                        if event_type:
+                            saved_state = store.save_entry_state_event(
+                                entry_state,
+                                f'{setup["setup_id"]}:{event_type}:{event_time}',
+                                event_type, event_time,
+                                {"order_id": pending["order_id"], "reason": advanced.get("resolution_reason")},
+                                expected_stage=old_stage,
                             )
-                            expected_time = int(
-                                current_order["last_evaluated_candle_time"]
-                            )
-                            saved = store.update_pending_order(
-                                current_order["order_id"], expected_time, advanced
-                            )
-                            if saved.modified_count != 1:
-                                # Another worker or a repeated run advanced it.
-                                refreshed = store.paper_order(current_order["order_id"])
-                                if refreshed:
-                                    current_order = refreshed
-                                break
-                            current_order = advanced
-                            log.info(
-                                "%s paper order %s -> %s at candle %s (%s)",
-                                symbol, current_order["order_id"],
-                                current_order["status"], int(candle_row.time),
-                                current_order.get("resolution_reason"),
-                            )
-                            if current_order["status"] != "pending":
-                                break
+                            if not saved_state:
+                                entry_state = store.get_or_create_entry_state(
+                                    setup["setup_id"], setup["direction"]
+                                )
+                    log.info(
+                        "%s %s paper attempt %s -> %s at %s (%s)",
+                        symbol, pending.get("entry_stage"), pending["order_id"],
+                        advanced["status"], event_time, advanced.get("resolution_reason"),
+                    )
 
                 log.info(
                     "%s active %s CRT setup=%s confluence=%s",
