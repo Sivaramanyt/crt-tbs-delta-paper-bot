@@ -180,12 +180,19 @@ def main():
                     ]
 
                 signals = []
+                primary_confirmation_frame = pd.DataFrame()
                 if entry_state.stage == "15m_primary" and not primary_tbs_frame.empty:
+                    # The primary Model #1 gets the first completed 15M candle
+                    # after the marked TBS. Later 15M candles belong to fallback
+                    # monitoring, not an indefinitely extended primary window.
+                    primary_confirmation_frame = processed_fifteen[
+                        processed_fifteen["time"] > int(entry_state.fifteen_tbs.time)
+                    ].sort_values("time").head(1)
                     signals = model1_candidates(
-                        setup, primary_tbs_frame, processed_fifteen
+                        setup, primary_tbs_frame, primary_confirmation_frame
                     )
                     diagnostic = model1_diagnostic(
-                        setup, primary_tbs_frame, processed_fifteen
+                        setup, primary_tbs_frame, primary_confirmation_frame
                     )
                     if diagnostic:
                         store.save_model1_diagnostic(diagnostic)
@@ -271,6 +278,36 @@ def main():
                             "entry_stage", "15m_primary"
                         )
                         store.save_pending_order_once(pending_order)
+
+                # If the first post-TBS 15M candle closed without a valid,
+                # sizeable primary paper order, the primary opportunity is missed.
+                # Activate 5M fallback 1 from the next 5M candle boundary.
+                if (
+                    entry_state.stage == "15m_primary"
+                    and not primary_confirmation_frame.empty
+                    and not store.pending_paper_orders(setup["setup_id"])
+                ):
+                    missed_candle = primary_confirmation_frame.iloc[0]
+                    missed_time = int(missed_candle["time"])
+                    activation_time = missed_time + 900
+                    old_stage = entry_state.stage
+                    entry_state.mark_15m_missed(activation_time)
+                    saved_state = store.save_entry_state_event(
+                        entry_state,
+                        f'{setup["setup_id"]}:15m_entry_missed:{missed_time}',
+                        "15m_entry_missed", missed_time,
+                        {"reason": "first_15m_confirmation_window_closed_without_pending_order"},
+                        expected_stage=old_stage,
+                    )
+                    if not saved_state:
+                        entry_state = store.get_or_create_entry_state(
+                            setup["setup_id"], setup["direction"]
+                        )
+                    else:
+                        log.info(
+                            "%s 15M primary window missed; 5M same-level fallback activated at %s",
+                            symbol, activation_time,
+                        )
 
                 # Option A: only the first fully closed candle after a signal
                 # can fill its simulated limit. If untouched, advance to the
