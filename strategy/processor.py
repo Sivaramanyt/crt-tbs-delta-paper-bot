@@ -214,3 +214,59 @@ def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min
             "best_confirmation_time": best["time"],
             "best_confirmation_close": best["close"],
             "best_rr": round(float(best["rr"]), 6)}
+
+
+def fallback_model1_candidates(setup, tbs_frame, confirmation_frame, entry_stage,
+                               min_rr=2.0, after_time=None):
+    """Build 5M Model #1 candidates for an explicitly activated fallback stage.
+
+    Pass the original 15M TBS rows for fallback 1, or fresh 5M TBS rows for
+    fallback 2. The caller controls stage activation and the first eligible
+    confirmation timestamp; this function never advances stages itself.
+    """
+    from strategy.tbs import model1_confirmation
+
+    if entry_stage not in ("5m_fallback_1", "5m_fallback_2"):
+        raise ValueError("Invalid 5M fallback stage")
+    if tbs_frame.empty or confirmation_frame.empty:
+        return []
+    confirmations = confirmation_frame.sort_values("time").drop_duplicates("time")
+    rows = tbs_frame.sort_values("time").drop_duplicates("time")
+    for row in rows.itertuples(index=False):
+        if not setup["active_from"] <= int(row.time) < setup["active_until"]:
+            continue
+        tbs = detect_tbs(row, setup["direction"], setup["crt_high"], setup["crt_low"])
+        if tbs is None:
+            continue
+        for confirm in confirmations.itertuples(index=False):
+            confirm_time = int(confirm.time)
+            if confirm_time <= tbs.time:
+                continue
+            if after_time is not None and confirm_time < int(after_time):
+                continue
+            if not setup["active_from"] <= confirm_time < setup["active_until"]:
+                continue
+            signal = model1_confirmation(tbs, confirm, min_rr=min_rr)
+            if signal is None:
+                continue
+            return [{
+                "signal_candidate_id": (
+                    f'{setup["setup_id"]}:{entry_stage}:{tbs.time}:{signal.confirmation_time}'
+                ),
+                "setup_id": setup["setup_id"],
+                "symbol": setup["symbol"],
+                "source_timeframe": "5m",
+                "direction": signal.direction,
+                "tbs_time": tbs.time,
+                "confirmation_time": signal.confirmation_time,
+                "entry_reference": signal.entry,
+                "stop_reference": signal.stop,
+                "target_reference": signal.target,
+                "risk_per_unit": signal.risk_per_unit,
+                "reward_per_unit": signal.reward_per_unit,
+                "rr": signal.rr,
+                "status": "signal_candidate_only",
+                "entry_stage": entry_stage,
+                "rule_version": "provisional_close_beyond_tbs_extreme_v1",
+            }]
+    return []
