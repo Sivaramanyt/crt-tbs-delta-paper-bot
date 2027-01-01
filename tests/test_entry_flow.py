@@ -71,3 +71,12 @@ def test_fallback2_activation_timestamp_persists():
     restored = EntryState.from_document(state.to_document())
     assert restored.stage == "5m_fallback_2"
     assert restored.stage_activated_at == 1500
+
+
+def test_expired_state_cannot_be_reopened_by_any_entry_stage():
+    state = EntryState("XRPUSD:crt:expired", "long")
+    state.record_15m_tbs(make_tbs())
+    state.expire()
+    assert state.primary_confirmed(c(11, 91, 93, 90.5, 92.5)) is None
+    assert state.fallback1_confirmed(c(11, 91, 93, 90.5, 92.5)) is None
+    assert state.fallback2_confirmed(make_tbs(20), c(21, 90.5, 92, 90, 91.5)) is None
