@@ -1,8 +1,7 @@
-"""Deterministic detection pass for active CRT setups and TBS observations.
+"""Deterministic CRT/TBS detection and paper-entry candidate processing.
 
-This phase journals setups and TBS candidates. It deliberately does not
-create entries: the exact screenshot-level missed-entry/fill transition
-still needs confirmation before 5M fallback timing can be automated.
+The caller owns the persisted 15M-primary -> 5M-fallback lifecycle. This
+module only evaluates closed candles and never submits exchange orders.
 """
 from dataclasses import asdict
 import pandas as pd

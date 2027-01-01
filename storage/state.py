@@ -182,6 +182,28 @@ class Store:
         )
         return result.modified_count == 1
 
+    def unfinished_entry_states_for_symbol(self, symbol):
+        """Return unfinished state snapshots joined to their CRT expiry metadata."""
+        stages = ["15m_primary", "5m_fallback_1", "5m_fallback_2"]
+        states = list(self.db.entry_states.find(
+            {"stage": {"$in": stages}, "traded": False}, {"_id": 0}
+        ))
+        result = []
+        for state in states:
+            setup = self.db.setups.find_one(
+                {"setup_id": state["setup_id"], "symbol": symbol},
+                {"_id": 0, "active_until": 1},
+            )
+            if setup:
+                result.append({**state, "active_until": setup.get("active_until")})
+        return result
+
+    def has_manual_review_orders(self, setup_id):
+        """Keep ambiguous fills visible; never auto-advance their entry stage."""
+        return self.db.paper_orders.count_documents(
+            {"setup_id": setup_id, "status": "manual_review"}
+        ) > 0
+
     def entry_state_document(self, setup_id):
         return self.db.entry_states.find_one({"setup_id": setup_id}, {"_id": 0})
 

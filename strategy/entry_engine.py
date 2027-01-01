@@ -17,7 +17,7 @@ class EntryState:
     def __post_init__(self):
         if self.direction not in ("long", "short"):
             raise ValueError("direction must be 'long' or 'short'")
-        if self.stage not in ("15m_primary", "5m_fallback_1", "5m_fallback_2", "completed"):
+        if self.stage not in ("15m_primary", "5m_fallback_1", "5m_fallback_2", "completed", "expired"):
             raise ValueError("invalid entry stage")
         if self.traded and self.stage != "completed":
             raise ValueError("traded state must be completed")
@@ -50,7 +50,7 @@ class EntryState:
         )
 
     def _finish(self, signal, event):
-        if self.traded or signal is None:
+        if self.traded or self.stage == "expired" or signal is None:
             return None
         self.signal = signal
         self.traded = True
@@ -103,9 +103,17 @@ class EntryState:
 
     def paper_filled(self):
         """Lock the CRT setup after any stage's simulated order fills."""
-        if self.traded:
+        if self.traded or self.stage in ("completed", "expired"):
             return False
         self.traded = True
         self.stage = "completed"
         self.events.append("paper_entry_filled")
+        return True
+
+    def expire(self):
+        """Close an unfinished entry lifecycle when its 4H CRT window ends."""
+        if self.traded or self.stage in ("completed", "expired"):
+            return False
+        self.stage = "expired"
+        self.events.append("entry_window_expired")
         return True
