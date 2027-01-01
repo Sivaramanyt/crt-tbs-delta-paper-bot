@@ -128,7 +128,7 @@ def test_fallback2_requires_a_fresh_5m_tbs_after_activation():
     five_minute = frame([
         [600, 92, 95, 89, 93, 1],
         [900, 93, 96, 92, 94, 1],
-        [1200, 92, 95, 88, 93, 1],
+        [1200, 92, 95, 89, 93, 1],
         [1500, 93, 97, 92, 96, 1],
     ])
     found = fallback_model1_candidates(
