@@ -146,11 +146,18 @@ class Store:
             raise ValueError("Persisted entry-state direction conflicts with CRT setup")
         return EntryState.from_document(document)
 
-    def save_entry_state_event(self, state, event_id, event_type, event_time, details=None):
-        """Atomically persist a state snapshot and one idempotent event."""
+    def save_entry_state_event(self, state, event_id, event_type, event_time, details=None,
+                               expected_stage=None):
+        """Atomically persist a state snapshot and one idempotent event.
+
+        When expected_stage is supplied, only one worker can advance that stage.
+        """
         snapshot = state.to_document()
+        query = {"setup_id": state.setup_id, "event_ids": {"$ne": event_id}}
+        if expected_stage is not None:
+            query["stage"] = expected_stage
         result = self.db.entry_states.update_one(
-            {"setup_id": state.setup_id, "event_ids": {"$ne": event_id}},
+            query,
             {
                 "$set": {
                     "direction": snapshot["direction"],
