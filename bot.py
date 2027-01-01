@@ -366,7 +366,7 @@ def main():
                     expiry_candles, order_tf, start_after_confirmation,
                     int(pending["active_until"]),
                     int(pending["last_evaluated_candle_time"]),
-                )
+                ).head(1)
                 current_order = pending
                 for candle_row in contiguous.itertuples(index=False):
                     advanced = evaluate_pending_limit_order(
