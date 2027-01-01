@@ -88,3 +88,26 @@ def test_entry_state_accepts_only_one_primary_15m_tbs():
     assert state.record_15m_tbs(bullish_tbs(time=10))
     assert not state.record_15m_tbs(bullish_tbs(time=20))
     assert state.fifteen_tbs.time == 10
+
+
+def test_expired_entry_state_is_terminal_and_round_trips():
+    state = EntryState("setup-expired", "long")
+    assert state.record_15m_tbs(bullish_tbs())
+    assert state.expire()
+    assert state.stage == "expired"
+    assert not state.traded
+    assert not state.paper_filled()
+    assert state.primary_confirmed(candle(11, 91, 93, 90.5, 92.5)) is None
+    restored = EntryState.from_document(state.to_document())
+    assert restored.stage == "expired"
+    assert restored.events[-1] == "entry_window_expired"
+
+
+def test_fallback1_missed_activates_fresh_fallback2_at_next_candle():
+    state = EntryState("setup-fallback-order", "long")
+    assert state.record_15m_tbs(bullish_tbs())
+    state.mark_15m_missed(900)
+    state.fallback1_missed(1200)
+    assert state.stage == "5m_fallback_2"
+    assert state.stage_activated_at == 1200
+    assert state.fallback1_confirmed(candle(1200, 91, 93, 90.5, 92.5)) is None
