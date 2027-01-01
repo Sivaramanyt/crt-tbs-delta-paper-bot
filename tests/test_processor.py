@@ -81,3 +81,60 @@ def test_strategy_cursor_supports_5m_and_rejects_invalid_timeframe():
     ])
     new = candles_after_checkpoint(candles, "5m", 900, 3000)
     assert list(new.time) == [900, 1200, 1500]
+
+
+from strategy.processor import fallback_model1_candidates
+
+
+def test_fallback1_uses_original_15m_tbs_with_5m_confirmation():
+    setup = {
+        "setup_id": "XRPUSD:crt:1", "symbol": "XRPUSD", "direction": "long",
+        "crt_high": 110, "crt_low": 90, "active_from": 100, "active_until": 10000,
+    }
+    original_tbs = frame([[300, 92, 95, 89, 93, 1]])
+    five_minute = frame([[600, 93, 97, 92, 96, 1]])
+    found = fallback_model1_candidates(
+        setup, original_tbs, five_minute, "5m_fallback_1", min_rr=2.0
+    )
+    assert len(found) == 1
+    assert found[0]["source_timeframe"] == "5m"
+    assert found[0]["entry_stage"] == "5m_fallback_1"
+    assert found[0]["stop_reference"] == 89
+
+
+def test_fallback_candidate_respects_activation_time():
+    setup = {
+        "setup_id": "XRPUSD:crt:1", "symbol": "XRPUSD", "direction": "long",
+        "crt_high": 110, "crt_low": 90, "active_from": 100, "active_until": 10000,
+    }
+    original_tbs = frame([[300, 92, 95, 89, 93, 1]])
+    five_minute = frame([
+        [600, 93, 97, 92, 96, 1],
+        [900, 93, 98, 92, 96, 1],
+    ])
+    found = fallback_model1_candidates(
+        setup, original_tbs, five_minute, "5m_fallback_1",
+        min_rr=2.0, after_time=900
+    )
+    assert len(found) == 1
+    assert found[0]["confirmation_time"] == 900
+
+
+def test_fallback2_requires_a_fresh_5m_tbs_after_activation():
+    setup = {
+        "setup_id": "XRPUSD:crt:2", "symbol": "XRPUSD", "direction": "long",
+        "crt_high": 110, "crt_low": 90, "active_from": 100, "active_until": 10000,
+    }
+    five_minute = frame([
+        [600, 92, 95, 89, 93, 1],
+        [900, 93, 96, 92, 94, 1],
+        [1200, 92, 95, 89, 93, 1],
+        [1500, 93, 97, 92, 96, 1],
+    ])
+    found = fallback_model1_candidates(
+        setup, five_minute, five_minute, "5m_fallback_2",
+        min_rr=2.0, after_time=1200
+    )
+    assert len(found) == 1
+    assert found[0]["tbs_time"] == 1200
+    assert found[0]["confirmation_time"] == 1500
