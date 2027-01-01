@@ -12,12 +12,16 @@ class Store:
         self.db.trades.create_index([("trade_id", ASCENDING)], unique=True)
         self.db.tbs_candidates.create_index([("candidate_id", ASCENDING)], unique=True)
         self.db.signal_candidates.create_index([("signal_candidate_id", ASCENDING)], unique=True)
-        self.db.signal_candidates.create_index([("setup_id", ASCENDING)], unique=True)
+        # Stage-specific candidates may share a CRT setup; retain identity uniqueness only.
+        if "setup_id_1" in self.db.signal_candidates.index_information():
+            self.db.signal_candidates.drop_index("setup_id_1")
         self.db.model1_diagnostics.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.entry_states.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.sizing_candidates.create_index([("setup_id", ASCENDING)], unique=True)
         self.db.paper_orders.create_index([("order_id", ASCENDING)], unique=True)
-        self.db.paper_orders.create_index([("setup_id", ASCENDING)], unique=True)
+        # One CRT setup may create sequential paper-only attempts across stages.
+        if "setup_id_1" in self.db.paper_orders.index_information():
+            self.db.paper_orders.drop_index("setup_id_1")
         self.db.candles.create_index(
             [("symbol", ASCENDING), ("timeframe", ASCENDING), ("time", ASCENDING)],
             unique=True,
@@ -46,9 +50,9 @@ class Store:
         )
 
     def save_signal_candidate_once(self, candidate):
-        # One persisted primary signal candidate at most for each CRT setup.
+        # A deterministic ID makes each stage/candle candidate idempotent.
         return self.db.signal_candidates.update_one(
-            {"setup_id": candidate["setup_id"]},
+            {"signal_candidate_id": candidate["signal_candidate_id"]},
             {"$setOnInsert": candidate},
             upsert=True,
         )
@@ -73,9 +77,9 @@ class Store:
         )
 
     def save_pending_order_once(self, order):
-        """Create one pending paper order per CRT setup; never send an exchange order."""
+        """Create one deterministic stage-specific paper order; never send an exchange order."""
         return self.db.paper_orders.update_one(
-            {"setup_id": order["setup_id"]},
+            {"order_id": order["order_id"]},
             {"$setOnInsert": order},
             upsert=True,
         )
