@@ -48,3 +48,26 @@ def test_no_entry_after_crt_invalid_or_wrong_stage():
     assert state.primary_confirmed(c(11, 91, 93, 90.5, 92.5), crt_valid=False) is None
     state.mark_15m_missed()
     assert state.fallback2_confirmed(make_tbs(20), c(21, 91, 93, 90.5, 92.5)) is None
+
+
+def test_fallback_activation_timestamp_persists_and_paper_fill_locks_setup():
+    state = EntryState("XRPUSD:crt:2", "long")
+    state.record_15m_tbs(make_tbs())
+    state.mark_15m_missed(1200)
+    restored = EntryState.from_document(state.to_document())
+    assert restored.stage == "5m_fallback_1"
+    assert restored.stage_activated_at == 1200
+    assert restored.paper_filled()
+    assert restored.stage == "completed"
+    assert restored.traded
+    assert not restored.paper_filled()
+
+
+def test_fallback2_activation_timestamp_persists():
+    state = EntryState("XRPUSD:crt:3", "long")
+    state.record_15m_tbs(make_tbs())
+    state.mark_15m_missed(1200)
+    state.fallback1_missed(1500)
+    restored = EntryState.from_document(state.to_document())
+    assert restored.stage == "5m_fallback_2"
+    assert restored.stage_activated_at == 1500
