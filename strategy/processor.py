@@ -193,6 +193,7 @@ def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min
 
     # Do not reimplement breakout or RR rules here. The signal generator and
     # diagnostic must agree because both call model1_confirmation().
+    low_rr = None
     for candle in later:
         signal = model1_confirmation(tbs, candle, min_rr=min_rr)
         if signal is not None:
@@ -204,6 +205,28 @@ def model1_diagnostic(setup, tbs_frame, confirmation_frame, timeframe="15m", min
                 "best_rr": round(float(signal.rr), 6),
             }
 
+        # Preserve a useful rejection explanation while deriving the exact
+        # breakout/RR arithmetic from the same TBS references as the signal.
+        close = float(candle.close)
+        if tbs.direction == "long" and close > tbs.high:
+            risk, reward = close - tbs.low, tbs.crt_high - close
+        elif tbs.direction == "short" and close < tbs.low:
+            risk, reward = tbs.high - close, close - tbs.crt_low
+        else:
+            continue
+        if risk > 0 and reward > 0:
+            rr = reward / risk
+            if rr < min_rr and (low_rr is None or rr > low_rr["rr"]):
+                low_rr = {"time": int(candle.time), "close": close, "rr": rr}
+
+    if low_rr is not None:
+        return {
+            **base, "status": "rejected",
+            "reason": "reward_risk_below_minimum",
+            "best_confirmation_time": low_rr["time"],
+            "best_confirmation_close": low_rr["close"],
+            "best_rr": round(low_rr["rr"], 6),
+        }
     return {
         **base, "status": "rejected",
         "reason": "no_qualifying_model1_confirmation",
