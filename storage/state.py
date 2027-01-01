@@ -280,6 +280,11 @@ class Store:
         model1_diagnostics = list(self.db.model1_diagnostics.find(
             {}, {"_id": 0}
         ).sort("tbs_time", -1).limit(limit))
+        # Entry-stage snapshots make the ordered 15M -> 5M fallback visible
+        # without treating strategy state as an order or a trade.
+        entry_states = list(self.db.entry_states.find(
+            {}, {"_id": 0}
+        ).sort("stage_activated_at", -1).limit(limit))
         sizing_candidates = list(self.db.sizing_candidates.find(
             {}, {"_id": 0}
         ).sort("confirmation_time", -1).limit(limit))
@@ -313,12 +318,14 @@ class Store:
             "tbs_candidates": tbs_candidates,
             "model1_candidates": signal_candidates,
             "model1_diagnostics": model1_diagnostics,
+            "entry_states": entry_states,
             "sizing_candidates": sizing_candidates,
             "summary": {
                 "crt_setup_count": self.db.setups.count_documents({}),
                 "tbs_candidate_count": self.db.tbs_candidates.count_documents({}),
                 "model1_candidate_count": self.db.signal_candidates.count_documents({}),
                 "model1_diagnostic_count": self.db.model1_diagnostics.count_documents({}),
+                "entry_state_count": self.db.entry_states.count_documents({}),
                 "sizing_candidate_count": self.db.sizing_candidates.count_documents({}),
                 "pending_count": self.db.paper_orders.count_documents({"status": "pending"}),
                 "open_count": self.db.paper_orders.count_documents({"status": "open"}),
