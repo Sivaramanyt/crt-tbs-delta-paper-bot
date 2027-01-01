@@ -354,14 +354,16 @@ def main():
             for pending in store.pending_paper_orders_for_symbol(symbol):
                 if now < int(pending["active_until"]):
                     continue
-                start_after_confirmation = int(pending["confirmation_time"]) + 900
+                order_tf = pending.get("timeframe", "15m")
+                interval = 300 if order_tf == "5m" else 900
+                start_after_confirmation = int(pending["confirmation_time"]) + interval
                 expiry_candles = pd.DataFrame(store.candles_between(
-                    symbol, "15m", start_after_confirmation, int(pending["active_until"])
+                    symbol, order_tf, start_after_confirmation, int(pending["active_until"])
                 ))
                 if expiry_candles.empty:
                     continue
                 contiguous = candles_after_checkpoint(
-                    expiry_candles, "15m", start_after_confirmation,
+                    expiry_candles, order_tf, start_after_confirmation,
                     int(pending["active_until"]),
                     int(pending["last_evaluated_candle_time"]),
                 )
@@ -392,15 +394,17 @@ def main():
             # their CRT setup is still active. Use the full persisted candle
             # history and stop at the first missing 15M candle.
             for position in store.open_paper_positions_for_symbol(symbol):
-                first_after_fill = int(position["fill_time"]) + 900
+                position_tf = position.get("timeframe", "15m")
+                position_interval = 300 if position_tf == "5m" else 900
+                first_after_fill = int(position["fill_time"]) + position_interval
                 position_candles = pd.DataFrame(store.candles_between(
-                    symbol, "15m", first_after_fill, now + 1
+                    symbol, position_tf, first_after_fill, now + 1
                 ))
                 if position_candles.empty:
                     continue
                 contiguous = candles_after_checkpoint(
-                    position_candles, "15m", first_after_fill, now + 900,
-                    int(position["last_evaluated_candle_time"]),
+                    position_candles, position_tf, first_after_fill,
+                    now + position_interval, int(position["last_evaluated_candle_time"]),
                 )
                 current_position = position
                 for candle_row in contiguous.itertuples(index=False):
