@@ -8,6 +8,7 @@ class EntryState:
     setup_id: str
     direction: str = "long"
     stage: str = "15m_primary"
+    stage_activated_at: int | None = None
     fifteen_tbs: TBSSetup | None = None
     traded: bool = False
     events: list = field(default_factory=list)
@@ -26,6 +27,7 @@ class EntryState:
             "setup_id": self.setup_id,
             "direction": self.direction,
             "stage": self.stage,
+            "stage_activated_at": self.stage_activated_at,
             "fifteen_tbs": asdict(self.fifteen_tbs) if self.fifteen_tbs else None,
             "traded": self.traded,
             "events": list(self.events),
@@ -40,6 +42,7 @@ class EntryState:
             setup_id=document["setup_id"],
             direction=document["direction"],
             stage=document.get("stage", "15m_primary"),
+            stage_activated_at=document.get("stage_activated_at"),
             fifteen_tbs=TBSSetup(**tbs) if tbs else None,
             traded=bool(document.get("traded", False)),
             events=list(document.get("events", [])),
@@ -70,9 +73,10 @@ class EntryState:
         signal = model1_confirmation(self.fifteen_tbs, confirmation_candle, min_rr)
         return self._finish(signal, "15m_model1_entry")
 
-    def mark_15m_missed(self):
+    def mark_15m_missed(self, activated_at=None):
         if not self.traded and self.stage == "15m_primary":
             self.stage = "5m_fallback_1"
+            self.stage_activated_at = int(activated_at) if activated_at is not None else None
             self.events.append("15m_entry_missed")
 
     def fallback1_confirmed(self, confirmation_candle, crt_valid=True, min_rr=2.0):
@@ -82,9 +86,10 @@ class EntryState:
         signal = model1_confirmation(self.fifteen_tbs, confirmation_candle, min_rr)
         return self._finish(signal, "5m_fallback_1_entry")
 
-    def fallback1_missed(self):
+    def fallback1_missed(self, activated_at=None):
         if not self.traded and self.stage == "5m_fallback_1":
             self.stage = "5m_fallback_2"
+            self.stage_activated_at = int(activated_at) if activated_at is not None else None
             self.events.append("5m_fallback_1_missed")
 
     def fallback2_confirmed(self, fresh_tbs, confirmation_candle, crt_valid=True, min_rr=2.0):
