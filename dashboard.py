@@ -127,7 +127,7 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 <div class="muted small" id="chartStatus">Loading stored market candles…</div>
 </section>
 </div>
-<div id="homeActivity" class="page-home-activity">
+<div id="homeActivity" class="page-home-activity active">
 <section class="panel"><div class="panel-head"><h2>Trade activity</h2><span class="muted small">Latest 200 records per section</span></div>
 <nav class="tabs">
 <button class="tab active" data-tab="pending_orders">Pending orders</button><button class="tab" data-tab="open_positions">Open positions</button><button class="tab" data-tab="closed_trades">Closed trades</button><button class="tab" data-tab="manual_review">Manual review</button><button class="tab" data-tab="crt_setups">CRT setups</button><button class="tab" data-tab="tbs_candidates">TBS candidates</button><button class="tab" data-tab="model1_candidates">Model #1</button><button class="tab" data-tab="model1_diagnostics">Model #1 diagnostics</button><button class="tab" data-tab="entry_states">Entry stages</button><button class="tab" data-tab="sizing_candidates">Sizing previews</button>
