@@ -4,6 +4,8 @@ import secrets
 from datetime import date, datetime
 from decimal import Decimal
 
+import requests
+
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -278,6 +280,46 @@ def dashboard_chart(symbol: str = "XRPUSD", timeframe: str = "4h"):
         raise HTTPException(status_code=503, detail="Chart data is unavailable.") from exc
     finally:
         store.close()
+
+
+
+
+def fetch_public_ticker(symbol):
+    """Fetch a public, read-only Delta Exchange India ticker."""
+    response = requests.get(
+        f"{settings.base_url}/v2/tickers/{symbol}",
+        headers={"Accept": "application/json", "User-Agent": "crt-tbs-paper-dashboard/1.0"},
+        timeout=8,
+    )
+    response.raise_for_status()
+    payload = response.json()
+    if payload.get("success") is False:
+        raise ValueError("Delta Exchange returned an unsuccessful ticker response.")
+    ticker = payload.get("result", payload)
+    if not isinstance(ticker, dict) or ticker.get("close") is None:
+        raise ValueError("Delta Exchange ticker response did not contain a last price.")
+    quotes = ticker.get("quotes") or {}
+    return {
+        "symbol": symbol,
+        "last_price": ticker.get("close"),
+        "mark_price": ticker.get("mark_price"),
+        "best_bid": quotes.get("best_bid"),
+        "best_ask": quotes.get("best_ask"),
+        "timestamp": ticker.get("timestamp"),
+        "source": "Delta Exchange India public ticker",
+        "read_only": True,
+    }
+
+
+@app.get("/api/ticker", dependencies=[Depends(require_dashboard_login)])
+def dashboard_ticker(symbol: str = "XRPUSD"):
+    """Return a live public ticker; this endpoint cannot place or manage orders."""
+    if symbol not in {"XRPUSD", "LINKUSD", "DOGEUSD", "XAUTUSD"}:
+        raise HTTPException(status_code=400, detail="Unsupported market.")
+    try:
+        return _json_safe(fetch_public_ticker(symbol))
+    except (requests.RequestException, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="Live Delta ticker is temporarily unavailable.") from exc
 
 
 @app.get("/api/dashboard", dependencies=[Depends(require_dashboard_login)])
