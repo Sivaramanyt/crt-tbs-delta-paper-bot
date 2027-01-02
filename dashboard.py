@@ -293,6 +293,8 @@ def fetch_public_ticker(symbol):
     )
     response.raise_for_status()
     payload = response.json()
+    if not isinstance(payload, dict):
+        raise ValueError("Delta Exchange returned an invalid ticker response.")
     if payload.get("success") is False:
         raise ValueError("Delta Exchange returned an unsuccessful ticker response.")
     ticker = payload.get("result", payload)
