@@ -1,7 +1,8 @@
 (() => {
 const API=(window.__API_BASE_URL__||"https://obvious-stoat-rolexsir-91a09a0d.koyeb.app").replace(/\/$/,"");
 const approved=["XRPUSD","LINKUSD","DOGEUSD","XAUTUSD"];
-let auth="",snapshot=null,activeTab="pending_orders",timeframe="4h",chartData=null,zoom=1,pan=0,drag=null;\nconst activePointers=new Map();let pinchStart=0,pinchZoom=1;
+let auth="",snapshot=null,activeTab="pending_orders",timeframe="4h",chartData=null,zoom=1,pan=0,drag=null;
+const activePointers=new Map();let pinchStart=0,pinchZoom=1;
 const $=id=>document.getElementById(id), esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const n=v=>v==null?"—":Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
 const labels={pending_orders:"Pending orders",open_positions:"Open positions",closed_trades:"Closed trades",manual_review:"Manual review",crt_setups:"CRT setups",tbs_candidates:"TBS candidates",model1_candidates:"Model #1 candidates",entry_states:"Entry stages",sizing_candidates:"Sizing previews"};
