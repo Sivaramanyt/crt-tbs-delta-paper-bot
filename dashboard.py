@@ -164,7 +164,7 @@ function drawStrategyChart(){
  const pad={l:14,r:76,t:18,b:25},cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
  const values=rows.flatMap(c=>[Number(c.high),Number(c.low)]).filter(Number.isFinite);
  const overlays=chartPayload.overlays||{};
- (overlays.setups||[]).forEach(s=>values.push(Number(s.crt_high),Number(s.crt_low),Number(s.equilibrium)));
+ (overlays.setups||[]).forEach(s=>{values.push(Number(s.crt_high),Number(s.crt_low),Number(s.equilibrium));(s.key_levels||[]).forEach(k=>values.push(Number(k.low),Number(k.high)))});
  (overlays.signals||[]).forEach(s=>values.push(Number(s.entry_reference),Number(s.stop_reference),Number(s.target_reference)));
  const min=Math.min(...values),max=Math.max(...values),range=(max-min)||1;
  const y=v=>pad.t+(max-v)/range*ch,slot=cw/rows.length,body=Math.max(2,Math.min(12,slot*.62));
