@@ -30,7 +30,7 @@ _allowed_origins = [
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_origins,
-    allow_origin_regex=r"https://([a-z0-9-]+\\.)*vercel\\.app",
+    allow_origin_regex=r"https://([a-z0-9-]+[.])*vercel[.]app",
     allow_methods=["GET"],
     allow_headers=["Authorization", "Accept", "Content-Type"],
     allow_credentials=False,
