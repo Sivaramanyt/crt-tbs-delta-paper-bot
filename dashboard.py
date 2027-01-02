@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 
 from config import settings
@@ -18,6 +19,23 @@ app = FastAPI(
     openapi_url=None,
 )
 security = HTTPBasic(auto_error=False)
+
+# Allow the separate Vercel frontend to call this read-only API.
+# Protected endpoints still enforce HTTP Basic authentication.
+_allowed_origins = [
+    origin.strip().rstrip("/")
+    for origin in os.getenv("DASHBOARD_ALLOWED_ORIGINS", "").split(",")
+    if origin.strip()
+]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_allowed_origins,
+    allow_origin_regex=r"https://([a-z0-9-]+\\.)*vercel\\.app",
+    allow_methods=["GET"],
+    allow_headers=["Authorization", "Accept", "Content-Type"],
+    allow_credentials=False,
+    max_age=600,
+)
 
 
 def require_dashboard_login(credentials: HTTPBasicCredentials = Depends(security)):
