@@ -40,9 +40,10 @@ active.forEach(s=>{if(timeframe==="4h"){line(s.crt_high,"CRT HIGH","#78b5ff",[5,
 ctx.fillStyle="#71839a";ctx.fillText("Scroll/pinch to zoom · drag to pan",pad.l,h-8)}
 const canvas=$("chart");
 canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(1,Math.min(8,zoom*(e.deltaY<0?1.15:.87)));drawChart()},{passive:false});
-canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,pan};});
-canvas.addEventListener("pointermove",e=>{if(!drag)return;const width=canvas.clientWidth;pan=Math.max(0,Math.min(1,drag.pan-(e.clientX-drag.x)/Math.max(1,width)));drawChart()});
-["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,()=>{drag=null}));
+canvas.addEventListener("pointerdown",e=>{canvas.setPointerCapture(e.pointerId);activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size===1)drag={x:e.clientX,pan};if(activePointers.size===2){const pts=[...activePointers.values()];pinchStart=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);pinchZoom=zoom;drag=null;}});
+canvas.addEventListener("pointermove",e=>{if(!activePointers.has(e.pointerId))return;activePointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(activePointers.size>=2){const pts=[...activePointers.values()],dist=Math.hypot(pts[0].x-pts[1].x,pts[0].y-pts[1].y);if(pinchStart>0)zoom=Math.max(1,Math.min(8,pinchZoom*dist/pinchStart));drawChart();return;}if(!drag)return;const width=canvas.clientWidth;pan=Math.max(0,Math.min(1,drag.pan-(e.clientX-drag.x)/Math.max(1,width)));drawChart()});
+function endPointer(e){activePointers.delete(e.pointerId);if(activePointers.size<2)pinchStart=0;if(activePointers.size===1){const p=[...activePointers.values()][0];drag={x:p.x,pan};}else drag=null;}
+["pointerup","pointercancel","lostpointercapture"].forEach(ev=>canvas.addEventListener(ev,endPointer));
 let resizeTimer;window.addEventListener("resize",()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(drawChart,80)});
 setInterval(()=>{if(auth&& !$("chartsPage").classList.contains("hidden"))loadChart()},15000);
 })();
