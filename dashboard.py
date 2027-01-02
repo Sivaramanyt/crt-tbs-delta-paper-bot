@@ -87,9 +87,9 @@ h2{font-size:16px;margin:0}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px
 footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(--red);padding:14px}
 .chart-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.chart-controls select{background:#101a29;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
 .chart-legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin:10px 0}
-.chart-wrap{height:420px;position:relative;background:#0b1422;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.page-nav{display:flex;gap:8px;margin:0 0 18px}.page-link{background:#111d2d;border:1px solid #2b3d54;color:#9aabc0;padding:11px 18px;border-radius:10px;font-weight:650}.page-link.active{background:#183b5e;border-color:#4b83bd;color:#edf4ff}.page{display:none}.page.active{display:block}.page-home-activity{display:block}.chart-panel{padding:20px}.chart-wrap{height: min(76vh,900px);min-height:620px;position:relative;background:#080f1b;border:1px solid #26364c;border-radius:12px;overflow:hidden}.chart-legend{gap:18px;font-size:12px}.chart-controls{margin:8px 0 14px}.chart-controls select{min-width:140px}.chart-panel .panel-head{margin-bottom:16px}.chart-panel h2{font-size:19px}
 #strategyChart{width:100%;height:100%;display:block}
-@media(max-width:600px){.chart-wrap{height:340px}}
+@media(max-width:700px){.chart-wrap{height:72vh;min-height:480px}.chart-panel{padding:12px}}
 
 @media(max-width:800px){main{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{font-size:23px}}
 @media(max-width:430px){.cards{grid-template-columns:1fr 1fr}.card{padding:12px}.metric{font-size:21px}h1{font-size:21px}}
@@ -97,6 +97,8 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 </head>
 <body><main>
 <header><div><h1>CRT-TBS <span style="color:#7db7ff">Paper Monitor</span></h1><div class="sub">Delta Exchange India · Research and simulation only</div></div><div class="actions"><span class="pill">● PAPER MODE</span><button id="refresh">Refresh</button></div></header>
+<nav class="page-nav"><button class="page-link active" data-page="homePage">Overview</button><button class="page-link" data-page="chartPage">Live charts</button></nav>
+<div id="homePage" class="page active">
 <div class="safety"><strong>LIVE TRADING DISABLED</strong><span class="muted">Read-only dashboard · no exchange orders · public market-data strategy journal</span></div>
 <section class="cards">
 <div class="card"><div class="muted">Pending orders</div><div class="metric" id="pendingCount">—</div><div class="small muted">Waiting for simulated entry</div></div>
@@ -112,7 +114,9 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 <div class="card"><div class="muted">Sizing previews</div><div class="metric" id="sizingCount">—</div><div class="small muted">No position created</div></div>
 </section>
 <section class="panel"><div class="panel-head"><h2>Realized paper performance</h2><span class="muted small" id="updated">Waiting for data…</span></div><div class="pnl-grid" id="pnlGrid"><div class="muted">No closed trades recorded yet.</div></div></section>
-<section class="panel" id="chartPanel">
+</div>
+<div id="chartPage" class="page">
+<section class="panel chart-panel" id="chartPanel">
 <div class="panel-head"><h2>CRT-TBS Visual Chart</h2><span class="muted small">Stored candles · strategy markings</span></div>
 <div class="chart-controls">
 <select id="chartSymbol" aria-label="Market"><option>XRPUSD</option><option>LINKUSD</option><option>DOGEUSD</option><option>XAUTUSD</option></select>
@@ -122,15 +126,19 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 <div class="chart-wrap"><canvas id="strategyChart" aria-label="Candlestick chart with CRT and entry markings"></canvas></div>
 <div class="muted small" id="chartStatus">Loading stored market candles…</div>
 </section>
+</div>
+<div id="homeActivity" class="page-home-activity">
 <section class="panel"><div class="panel-head"><h2>Trade activity</h2><span class="muted small">Latest 200 records per section</span></div>
 <nav class="tabs">
 <button class="tab active" data-tab="pending_orders">Pending orders</button><button class="tab" data-tab="open_positions">Open positions</button><button class="tab" data-tab="closed_trades">Closed trades</button><button class="tab" data-tab="manual_review">Manual review</button><button class="tab" data-tab="crt_setups">CRT setups</button><button class="tab" data-tab="tbs_candidates">TBS candidates</button><button class="tab" data-tab="model1_candidates">Model #1</button><button class="tab" data-tab="model1_diagnostics">Model #1 diagnostics</button><button class="tab" data-tab="entry_states">Entry stages</button><button class="tab" data-tab="sizing_candidates">Sizing previews</button>
 </nav><div class="table-wrap" id="tableArea"></div></section>
+</div>
 <footer>Values are simulated estimates. Fees use the conservative taker-fee assumption recorded by the paper engine. Missing candle data can delay position resolution; the dashboard does not invent fills or exits.</footer>
 </main>
 <script>
 const labels={pending_orders:"Pending orders",open_positions:"Open positions",closed_trades:"Closed trades",manual_review:"Manual review",crt_setups:"CRT setups",tbs_candidates:"TBS candidates",model1_candidates:"Model #1 candidates",model1_diagnostics:"Model #1 diagnostics",entry_states:"Entry stages",sizing_candidates:"Sizing previews"};
 let snapshot=null,activeTab="pending_orders";
+document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("[data-page]").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".page").forEach(x=>x.classList.toggle("active",x.id===b.dataset.page));if(b.dataset.page==="chartPage")loadStrategyChart()}));
 const esc=v=>String(v??"—").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=v=>v===null||v===undefined?"—":Number(v).toLocaleString(undefined,{maximumFractionDigits:8});
 function status(v){return '<span class="status">'+esc(v||"unknown")+'</span>'}
@@ -172,18 +180,18 @@ function drawStrategyChart(){
  for(let i=0;i<=4;i++){const yy=pad.t+ch*i/4;chartLine(ctx,pad.l,yy,w-pad.r,yy,"#1d2b3e");ctx.fillText((max-range*i/4).toPrecision(6),w-pad.r+6,yy+3)}
  rows.forEach((c,i)=>{const x=pad.l+i*slot+slot/2,o=Number(c.open),cl=Number(c.close),hi=Number(c.high),lo=Number(c.low),up=cl>=o;const setup=(overlays.setups||[]).find(s=>Number(c.time)===Number(s.c1_time)||Number(c.time)===Number(s.c2_time));if(setup){ctx.fillStyle=Number(c.time)===Number(setup.c1_time)?"rgba(125,183,255,.16)":"rgba(243,198,107,.16)";ctx.fillRect(pad.l+i*slot,pad.t,slot,ch)}chartLine(ctx,x,y(hi),x,y(lo),up?"#43d6a0":"#ff7d87");ctx.fillStyle=up?"#43d6a0":"#ff7d87";const top=y(Math.max(o,cl)),bh=Math.max(1,Math.abs(y(o)-y(cl)));ctx.fillRect(x-body/2,top,body,bh);if(setup){ctx.fillStyle="#edf4ff";ctx.fillText(Number(c.time)===Number(setup.c1_time)?"C1":"C2",x-7,pad.t+11)}});
  const level=(v,label,color,dash)=>{if(!Number.isFinite(Number(v)))return;const yy=y(Number(v));chartLine(ctx,pad.l,yy,w-pad.r,yy,color,dash);ctx.fillStyle=color;ctx.fillText(label,w-pad.r+5,yy-3)};
- (overlays.setups||[]).forEach(s=>{level(s.crt_high,"CRT H", "#7db7ff",[5,3]);level(s.crt_low,"CRT L","#7db7ff",[5,3]);level(s.equilibrium,"50%", "#f3c66b",[2,4]);(s.key_levels||[]).forEach(k=>level((Number(k.low)+Number(k.high))/2,k.kind||"Key","#c49bff",[3,3]))});
+ (overlays.setups||[]).forEach(s=>{if(chartTf==="4h"){level(s.crt_high,"CRT HIGH","#7db7ff",[5,3]);level(s.crt_low,"CRT LOW","#7db7ff",[5,3]);level(s.equilibrium,"50%","#f3c66b",[2,4])}});
  (overlays.tbs||[]).forEach(t=>{const i=rows.findIndex(c=>Number(c.time)===Number(t.time));if(i>=0){const x=pad.l+i*slot+slot/2;ctx.fillStyle="#f3c66b";ctx.beginPath();ctx.moveTo(x,y(Number(t.high))-12);ctx.lineTo(x-5,y(Number(t.high))-3);ctx.lineTo(x+5,y(Number(t.high))-3);ctx.fill();ctx.fillText("TBS",x+5,y(Number(t.high))-12)}});
  (overlays.signals||[]).forEach(s=>{const i=rows.findIndex(c=>Number(c.time)===Number(s.confirmation_time));if(i>=0){const x=pad.l+i*slot+slot/2;ctx.fillStyle="#43d6a0";ctx.beginPath();ctx.arc(x,y(Number(s.entry_reference)),4,0,Math.PI*2);ctx.fill();ctx.fillText("M1",x+6,y(Number(s.entry_reference))-7);level(s.stop_reference,"SL","#ff7d87",[4,3]);level(s.target_reference,"TP","#43d6a0",[4,3])}});
 }
 async function loadStrategyChart(){
  const symbol=document.getElementById("chartSymbol").value,statusEl=document.getElementById("chartStatus");
  statusEl.textContent="Loading "+symbol+" "+chartTf+" candles…";
- try{const r=await fetch("/api/chart?symbol="+encodeURIComponent(symbol)+"&timeframe="+chartTf,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Chart API "+r.status);chartPayload=await r.json();drawStrategyChart();statusEl.textContent=chartPayload.candles.length+" stored candles · "+(chartPayload.overlays.setups||[]).length+" CRT setup(s) · "+(chartPayload.overlays.tbs||[]).length+" TBS mark(s) · "+(chartPayload.overlays.signals||[]).length+" Model #1 mark(s).";}catch(e){chartPayload=null;drawStrategyChart();statusEl.textContent=e.message}
+ try{const r=await fetch("/api/chart?symbol="+encodeURIComponent(symbol)+"&timeframe="+chartTf,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Chart API "+r.status);chartPayload=await r.json();drawStrategyChart();statusEl.textContent=(chartPayload.overlays.setups||[]).length?"Current setup only · "+chartPayload.candles.length+" candles · "+(chartPayload.overlays.tbs||[]).length+" TBS · "+(chartPayload.overlays.signals||[]).length+" entry marks":"Waiting for the next active CRT setup · "+chartPayload.candles.length+" candles";}catch(e){chartPayload=null;drawStrategyChart();statusEl.textContent=e.message}
 }
 document.querySelectorAll("[data-tf]").forEach(b=>b.addEventListener("click",()=>{chartTf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("active",x===b));loadStrategyChart()}));
 document.getElementById("chartSymbol").addEventListener("change",loadStrategyChart);
-window.addEventListener("resize",drawStrategyChart);loadStrategyChart();
+window.addEventListener("resize",drawStrategyChart);loadStrategyChart();setInterval(loadStrategyChart,15000);
 document.getElementById("refresh").addEventListener("click",load);load();setInterval(load,30000);
 </script></body></html>
 """
@@ -225,21 +233,28 @@ def dashboard_chart(symbol: str = "XRPUSD", timeframe: str = "4h"):
         if not candles:
             return {"symbol": symbol, "timeframe": timeframe, "candles": [], "overlays": {"setups": [], "tbs": [], "signals": []}}
         start, end = int(candles[0]["time"]), int(candles[-1]["time"])
-        setups = list(store.db.setups.find(
-            {"symbol": symbol, "active_from": {"$lte": end + 14400}, "active_until": {"$gte": start}},
-            {"_id": 0}
-        ).sort("active_from", -1).limit(30))
+        # Only the currently active 4H CRT window is drawn. Completed/expired
+        # setups disappear automatically; the chart then waits for the next one.
+        now = int(datetime.now().timestamp())
+        active_setup = store.db.setups.find_one(
+            {"symbol": symbol, "active_from": {"$lte": now}, "active_until": {"$gte": now}},
+            {"_id": 0}, sort=[("active_from", -1)]
+        )
+        setups = [active_setup] if active_setup else []
         tbs = []
         signals = []
-        if timeframe in {"15m", "5m"}:
+        if active_setup and timeframe in {"15m", "5m"}:
+            setup_id = active_setup.get("setup_id")
             tbs = list(store.db.tbs_candidates.find(
-                {"symbol": symbol, "timeframe": timeframe, "time": {"$gte": start, "$lte": end}},
+                {"symbol": symbol, "timeframe": timeframe, "setup_id": setup_id,
+                 "time": {"$gte": start, "$lte": end}},
                 {"_id": 0}
-            ).sort("time", 1).limit(100))
+            ).sort("time", 1).limit(12))
             signals = list(store.db.signal_candidates.find(
-                {"symbol": symbol, "source_timeframe": timeframe, "confirmation_time": {"$gte": start, "$lte": end}},
+                {"symbol": symbol, "source_timeframe": timeframe, "setup_id": setup_id,
+                 "confirmation_time": {"$gte": start, "$lte": end}},
                 {"_id": 0}
-            ).sort("confirmation_time", 1).limit(50))
+            ).sort("confirmation_time", 1).limit(6))
         return _json_safe({"symbol": symbol, "timeframe": timeframe, "candles": candles, "overlays": {"setups": setups, "tbs": tbs, "signals": signals}})
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Chart data is unavailable.") from exc
