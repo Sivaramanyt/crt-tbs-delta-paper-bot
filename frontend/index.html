@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080d17"><title>CRT-TBS | Paper Monitor</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="login" class="login-screen">
+    <form id="loginForm" class="login-card">
+      <div class="brand-mark">CRT<span>•</span></div><p class="eyebrow">PRIVATE PAPER DASHBOARD</p>
+      <h1>Welcome back</h1><p class="muted">Sign in with the dashboard credentials already configured on Koyeb.</p>
+      <label>Username<input id="username" autocomplete="username" required></label>
+      <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Connect dashboard</button><p id="loginError" class="error"></p>
+      <p class="tiny muted">Credentials are kept in this browser tab only and are sent directly to your Koyeb API.</p>
+    </form>
+  </div>
+  <div id="app" class="shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">CRT<span>•</span></div><div><b>CRT-TBS</b><small>DELTA PAPER MONITOR</small></div></div>
+      <nav><button class="nav active" data-page="overview"><i>◫</i> Overview</button><button class="nav" data-page="charts"><i>⌁</i> Charts</button><button class="nav" data-page="activity"><i>▤</i> Activity</button></nav>
+      <div class="side-bottom"><span class="live-dot"></span><span>Paper mode · Read only</span><button id="logout" title="Sign out">↪</button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><p class="eyebrow" id="crumb">WORKSPACE / OVERVIEW</p><h1 id="pageTitle">Overview</h1></div><div class="top-actions"><span class="status-pill"><span class="live-dot"></span> PAPER ONLY</span><button id="refresh" class="icon-button">↻ <span>Refresh</span></button></div></header>
+      <section class="safety"><b>LIVE TRADING DISABLED</b><span>Read-only market data · simulated entries only · no exchange orders</span></section>
+      <section id="overviewPage" class="page">
+        <div class="section-head"><div><h2>Paper portfolio</h2><p class="muted">Journal totals from recorded simulated trades. No live wallet balance is shown.</p></div><span class="updated" id="updated">Waiting for API…</span></div>
+        <div class="metrics">
+          <article class="metric-card"><span>Pending orders</span><strong id="pendingCount">—</strong><small>Awaiting simulated fill</small></article>
+          <article class="metric-card"><span>Open positions</span><strong id="openCount">—</strong><small>Paper positions only</small></article>
+          <article class="metric-card"><span>Closed trades</span><strong id="closedCount">—</strong><small>Saved journal records</small></article>
+          <article class="metric-card"><span>Manual review</span><strong id="reviewCount">—</strong><small>Ambiguous candle outcomes</small></article>
+        </div>
+        <div class="section-head"><div><h2>Strategy activity</h2><p class="muted">Current detection and entry lifecycle</p></div></div>
+        <div class="metrics secondary">
+          <article class="metric-card"><span>CRT setups</span><strong id="crtCount">—</strong></article>
+          <article class="metric-card"><span>TBS candidates</span><strong id="tbsCount">—</strong></article>
+          <article class="metric-card"><span>Model #1</span><strong id="model1Count">—</strong></article>
+          <article class="metric-card"><span>Entry stages</span><strong id="entryCount">—</strong></article>
+        </div>
+        <section class="panel"><div class="panel-head"><div><h2>Realized paper performance</h2><p class="muted">Grouped by settlement currency</p></div></div><div id="pnlGrid" class="pnl-grid"><p class="muted">No closed trades recorded yet.</p></div></section>
+        <section class="panel"><div class="panel-head"><div><h2>Markets monitored</h2><p class="muted">Approved strategy markets</p></div></div><div class="market-list"><span>XRPUSD</span><span>LINKUSD</span><span>DOGEUSD</span><span>XAUTUSD</span></div></section>
+      </section>
+      <section id="chartsPage" class="page hidden">
+        <div class="chart-toolbar"><div><h2 id="chartHeading">XRPUSD <span>· 4H</span></h2><p class="muted">Active CRT window only · wheel/pinch to zoom · drag to pan</p></div><div class="chart-selectors"><select id="symbol"><option>XRPUSD</option><option>LINKUSD</option><option>DOGEUSD</option><option>XAUTUSD</option></select><div class="segmented"><button class="selected" data-tf="4h">4H</button><button data-tf="15m">15M</button><button data-tf="5m">5M</button></div><button id="resetZoom" class="icon-button">Reset view</button></div></div>
+        <div class="chart-legend"><span><i class="candle-up"></i> Bullish</span><span><i class="candle-down"></i> Bearish</span><span><i class="legend-line"></i> CRT High / Low</span><span><i class="legend-dot"></i> Model #1</span><span><i class="legend-tri"></i> TBS</span></div>
+        <div class="chart-stage"><canvas id="chart" aria-label="Interactive candlestick chart"></canvas><div id="chartEmpty" class="chart-empty hidden">Waiting for the next active CRT setup or stored candles…</div></div>
+        <div class="chart-footer"><span id="chartStatus">Connecting…</span><span>Chart refresh checks every 15 seconds · candle updates depend on the scheduled public-data scan</span></div>
+      </section>
+      <section id="activityPage" class="page hidden">
+        <div class="panel"><div class="panel-head"><div><h2>Trade activity</h2><p class="muted">Latest persisted paper journal records</p></div></div><div class="tabs" id="tableTabs">
+          <button class="selected" data-tab="pending_orders">Pending</button><button data-tab="open_positions">Open</button><button data-tab="closed_trades">Closed</button><button data-tab="manual_review">Review</button><button data-tab="crt_setups">CRT</button><button data-tab="tbs_candidates">TBS</button><button data-tab="model1_candidates">Model #1</button><button data-tab="entry_states">Entry stages</button><button data-tab="sizing_candidates">Sizing</button>
+        </div><div id="tableArea" class="table-wrap"><p class="muted">Loading…</p></div></div>
+      </section>
+      <footer>Research and simulation only. Values are estimates; missing candles can delay resolution. No profitability claim is made.</footer>
+    </main>
+  </div>
+  <script src="/app.js"></script>
+</body></html>
