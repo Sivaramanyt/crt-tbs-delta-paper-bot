@@ -85,6 +85,12 @@ h2{font-size:16px;margin:0}.tabs{display:flex;gap:7px;flex-wrap:wrap;margin:12px
 .good{color:var(--green)}.bad{color:var(--red)}.warn{color:var(--amber)}.status{font-size:11px;border-radius:20px;padding:4px 8px;background:#26364b;color:#dce9fa}
 .pnl-grid{display:flex;gap:10px;flex-wrap:wrap}.pnl{border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:150px}.pnl b{display:block;font-size:18px;margin-top:4px}
 footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(--red);padding:14px}
+.chart-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.chart-controls select{background:#101a29;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px 12px}
+.chart-legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--muted);font-size:11px;margin:10px 0}
+.chart-wrap{height:420px;position:relative;background:#0b1422;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+#strategyChart{width:100%;height:100%;display:block}
+@media(max-width:600px){.chart-wrap{height:340px}}
+
 @media(max-width:800px){main{padding:15px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{font-size:23px}}
 @media(max-width:430px){.cards{grid-template-columns:1fr 1fr}.card{padding:12px}.metric{font-size:21px}h1{font-size:21px}}
 </style>
@@ -106,6 +112,16 @@ footer{color:var(--muted);font-size:12px;padding:6px 2px 20px}.error{color:var(-
 <div class="card"><div class="muted">Sizing previews</div><div class="metric" id="sizingCount">—</div><div class="small muted">No position created</div></div>
 </section>
 <section class="panel"><div class="panel-head"><h2>Realized paper performance</h2><span class="muted small" id="updated">Waiting for data…</span></div><div class="pnl-grid" id="pnlGrid"><div class="muted">No closed trades recorded yet.</div></div></section>
+<section class="panel" id="chartPanel">
+<div class="panel-head"><h2>CRT-TBS Visual Chart</h2><span class="muted small">Stored candles · strategy markings</span></div>
+<div class="chart-controls">
+<select id="chartSymbol" aria-label="Market"><option>XRPUSD</option><option>LINKUSD</option><option>DOGEUSD</option><option>XAUTUSD</option></select>
+<div class="tabs"><button class="tab active" data-tf="4h">4H</button><button class="tab" data-tf="15m">15M</button><button class="tab" data-tf="5m">5M</button></div>
+</div>
+<div class="chart-legend"><span>▰ CRT candle</span><span>━ CRT High / Low</span><span>◆ Key level</span><span>▲ TBS</span><span>● Model #1 entry</span></div>
+<div class="chart-wrap"><canvas id="strategyChart" aria-label="Candlestick chart with CRT and entry markings"></canvas></div>
+<div class="muted small" id="chartStatus">Loading stored market candles…</div>
+</section>
 <section class="panel"><div class="panel-head"><h2>Trade activity</h2><span class="muted small">Latest 200 records per section</span></div>
 <nav class="tabs">
 <button class="tab active" data-tab="pending_orders">Pending orders</button><button class="tab" data-tab="open_positions">Open positions</button><button class="tab" data-tab="closed_trades">Closed trades</button><button class="tab" data-tab="manual_review">Manual review</button><button class="tab" data-tab="crt_setups">CRT setups</button><button class="tab" data-tab="tbs_candidates">TBS candidates</button><button class="tab" data-tab="model1_candidates">Model #1</button><button class="tab" data-tab="model1_diagnostics">Model #1 diagnostics</button><button class="tab" data-tab="entry_states">Entry stages</button><button class="tab" data-tab="sizing_candidates">Sizing previews</button>
@@ -137,6 +153,37 @@ function renderTable(){const rows=snapshot?.[activeTab]||[],cols=columns(activeT
 area.innerHTML='<table><thead><tr>'+cols.map(c=>'<th>'+c[1]+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+cols.map(([k])=>{const value=valueAt(r,k);return '<td>'+((k.includes("pnl")||k==="total_fees"||k==="rr"||k.endsWith("estimated_total_risk"))?'<span class="'+(Number(value)>=0?"good":"bad")+'">'+num(value)+'</span>':(k==="status"||k==="risk_sizing.status"?status(value):(typeof value==="boolean"?String(value):esc(value))))+'</td>'}).join("")+'</tr>').join("")+'</tbody></table>'}
 async function load(){const button=document.getElementById("refresh");button.disabled=true;try{const response=await fetch("/api/dashboard",{headers:{Accept:"application/json"},cache:"no-store"});if(!response.ok)throw new Error(response.status===401?"Login required":("Dashboard API returned "+response.status));snapshot=await response.json();const s=snapshot.summary||{};document.getElementById("pendingCount").textContent=num(s.pending_count);document.getElementById("openCount").textContent=num(s.open_count);document.getElementById("closedCount").textContent=num(s.closed_count);document.getElementById("reviewCount").textContent=num(s.manual_review_count);document.getElementById("crtCount").textContent=num(s.crt_setup_count);document.getElementById("tbsCount").textContent=num(s.tbs_candidate_count);document.getElementById("model1Count").textContent=num(s.model1_candidate_count);document.getElementById("entryStateCount").textContent=num(s.entry_state_count);document.getElementById("sizingCount").textContent=num(s.sizing_candidate_count);renderPnl(s.pnl_by_currency);document.getElementById("updated").textContent="Updated "+new Date().toLocaleTimeString();renderTable()}catch(e){document.getElementById("tableArea").innerHTML='<div class="error">'+esc(e.message)+'</div>'}finally{button.disabled=false}}
 document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{activeTab=b.dataset.tab;document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));renderTable()}));
+
+let chartTf="4h",chartPayload=null;
+const approvedMarkets=["XRPUSD","LINKUSD","DOGEUSD","XAUTUSD"];
+function chartLine(ctx,x1,y1,x2,y2,color,dash=[]){ctx.save();ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.restore()}
+function drawStrategyChart(){
+ const canvas=document.getElementById("strategyChart"),wrap=canvas.parentElement,ctx=canvas.getContext("2d");
+ const w=wrap.clientWidth,h=wrap.clientHeight,dpr=window.devicePixelRatio||1;canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+ const rows=chartPayload?.candles||[];if(!rows.length){ctx.fillStyle="#9aabc0";ctx.fillText("No stored candles for this market/timeframe yet.",18,30);return}
+ const pad={l:14,r:76,t:18,b:25},cw=w-pad.l-pad.r,ch=h-pad.t-pad.b;
+ const values=rows.flatMap(c=>[Number(c.high),Number(c.low)]).filter(Number.isFinite);
+ const overlays=chartPayload.overlays||{};
+ (overlays.setups||[]).forEach(s=>{values.push(Number(s.crt_high),Number(s.crt_low),Number(s.equilibrium));(s.key_levels||[]).forEach(k=>values.push(Number(k.low),Number(k.high)))});
+ (overlays.signals||[]).forEach(s=>values.push(Number(s.entry_reference),Number(s.stop_reference),Number(s.target_reference)));
+ const min=Math.min(...values),max=Math.max(...values),range=(max-min)||1;
+ const y=v=>pad.t+(max-v)/range*ch,slot=cw/rows.length,body=Math.max(2,Math.min(12,slot*.62));
+ ctx.font="10px system-ui";ctx.fillStyle="#9aabc0";ctx.strokeStyle="#26364c";
+ for(let i=0;i<=4;i++){const yy=pad.t+ch*i/4;chartLine(ctx,pad.l,yy,w-pad.r,yy,"#1d2b3e");ctx.fillText((max-range*i/4).toPrecision(6),w-pad.r+6,yy+3)}
+ rows.forEach((c,i)=>{const x=pad.l+i*slot+slot/2,o=Number(c.open),cl=Number(c.close),hi=Number(c.high),lo=Number(c.low),up=cl>=o;const setup=(overlays.setups||[]).find(s=>Number(c.time)===Number(s.c1_time)||Number(c.time)===Number(s.c2_time));if(setup){ctx.fillStyle=Number(c.time)===Number(setup.c1_time)?"rgba(125,183,255,.16)":"rgba(243,198,107,.16)";ctx.fillRect(pad.l+i*slot,pad.t,slot,ch)}chartLine(ctx,x,y(hi),x,y(lo),up?"#43d6a0":"#ff7d87");ctx.fillStyle=up?"#43d6a0":"#ff7d87";const top=y(Math.max(o,cl)),bh=Math.max(1,Math.abs(y(o)-y(cl)));ctx.fillRect(x-body/2,top,body,bh);if(setup){ctx.fillStyle="#edf4ff";ctx.fillText(Number(c.time)===Number(setup.c1_time)?"C1":"C2",x-7,pad.t+11)}});
+ const level=(v,label,color,dash)=>{if(!Number.isFinite(Number(v)))return;const yy=y(Number(v));chartLine(ctx,pad.l,yy,w-pad.r,yy,color,dash);ctx.fillStyle=color;ctx.fillText(label,w-pad.r+5,yy-3)};
+ (overlays.setups||[]).forEach(s=>{level(s.crt_high,"CRT H", "#7db7ff",[5,3]);level(s.crt_low,"CRT L","#7db7ff",[5,3]);level(s.equilibrium,"50%", "#f3c66b",[2,4]);(s.key_levels||[]).forEach(k=>level((Number(k.low)+Number(k.high))/2,k.kind||"Key","#c49bff",[3,3]))});
+ (overlays.tbs||[]).forEach(t=>{const i=rows.findIndex(c=>Number(c.time)===Number(t.time));if(i>=0){const x=pad.l+i*slot+slot/2;ctx.fillStyle="#f3c66b";ctx.beginPath();ctx.moveTo(x,y(Number(t.high))-12);ctx.lineTo(x-5,y(Number(t.high))-3);ctx.lineTo(x+5,y(Number(t.high))-3);ctx.fill();ctx.fillText("TBS",x+5,y(Number(t.high))-12)}});
+ (overlays.signals||[]).forEach(s=>{const i=rows.findIndex(c=>Number(c.time)===Number(s.confirmation_time));if(i>=0){const x=pad.l+i*slot+slot/2;ctx.fillStyle="#43d6a0";ctx.beginPath();ctx.arc(x,y(Number(s.entry_reference)),4,0,Math.PI*2);ctx.fill();ctx.fillText("M1",x+6,y(Number(s.entry_reference))-7);level(s.stop_reference,"SL","#ff7d87",[4,3]);level(s.target_reference,"TP","#43d6a0",[4,3])}});
+}
+async function loadStrategyChart(){
+ const symbol=document.getElementById("chartSymbol").value,statusEl=document.getElementById("chartStatus");
+ statusEl.textContent="Loading "+symbol+" "+chartTf+" candles…";
+ try{const r=await fetch("/api/chart?symbol="+encodeURIComponent(symbol)+"&timeframe="+chartTf,{headers:{Accept:"application/json"},cache:"no-store"});if(!r.ok)throw new Error("Chart API "+r.status);chartPayload=await r.json();drawStrategyChart();statusEl.textContent=chartPayload.candles.length+" stored candles · "+(chartPayload.overlays.setups||[]).length+" CRT setup(s) · "+(chartPayload.overlays.tbs||[]).length+" TBS mark(s) · "+(chartPayload.overlays.signals||[]).length+" Model #1 mark(s).";}catch(e){chartPayload=null;drawStrategyChart();statusEl.textContent=e.message}
+}
+document.querySelectorAll("[data-tf]").forEach(b=>b.addEventListener("click",()=>{chartTf=b.dataset.tf;document.querySelectorAll("[data-tf]").forEach(x=>x.classList.toggle("active",x===b));loadStrategyChart()}));
+document.getElementById("chartSymbol").addEventListener("change",loadStrategyChart);
+window.addEventListener("resize",drawStrategyChart);loadStrategyChart();
 document.getElementById("refresh").addEventListener("click",load);load();setInterval(load,30000);
 </script></body></html>
 """
@@ -156,6 +203,48 @@ def health_check():
 @app.get("/api/health", dependencies=[Depends(require_dashboard_login)])
 def dashboard_health():
     return {"status": "ok", "mode": "paper", "live_trading_enabled": False}
+
+
+
+@app.get("/api/chart", dependencies=[Depends(require_dashboard_login)])
+def dashboard_chart(symbol: str = "XRPUSD", timeframe: str = "4h"):
+    """Read-only chart payload built only from persisted candles and strategy journals."""
+    if symbol not in {"XRPUSD", "LINKUSD", "DOGEUSD", "XAUTUSD"}:
+        raise HTTPException(status_code=400, detail="Unsupported market.")
+    if timeframe not in {"4h", "15m", "5m"}:
+        raise HTTPException(status_code=400, detail="Unsupported timeframe.")
+    if not settings.mongodb_uri:
+        raise HTTPException(status_code=503, detail="MongoDB is not configured.")
+    store = Store(settings.mongodb_uri, settings.mongodb_database)
+    try:
+        store.ping()
+        candles = list(store.db.candles.find(
+            {"symbol": symbol, "timeframe": timeframe}, {"_id": 0}
+        ).sort("time", -1).limit(180))
+        candles.reverse()
+        if not candles:
+            return {"symbol": symbol, "timeframe": timeframe, "candles": [], "overlays": {"setups": [], "tbs": [], "signals": []}}
+        start, end = int(candles[0]["time"]), int(candles[-1]["time"])
+        setups = list(store.db.setups.find(
+            {"symbol": symbol, "active_from": {"$lte": end + 14400}, "active_until": {"$gte": start}},
+            {"_id": 0}
+        ).sort("active_from", -1).limit(30))
+        tbs = []
+        signals = []
+        if timeframe in {"15m", "5m"}:
+            tbs = list(store.db.tbs_candidates.find(
+                {"symbol": symbol, "timeframe": timeframe, "time": {"$gte": start, "$lte": end}},
+                {"_id": 0}
+            ).sort("time", 1).limit(100))
+            signals = list(store.db.signal_candidates.find(
+                {"symbol": symbol, "source_timeframe": timeframe, "confirmation_time": {"$gte": start, "$lte": end}},
+                {"_id": 0}
+            ).sort("confirmation_time", 1).limit(50))
+        return _json_safe({"symbol": symbol, "timeframe": timeframe, "candles": candles, "overlays": {"setups": setups, "tbs": tbs, "signals": signals}})
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Chart data is unavailable.") from exc
+    finally:
+        store.close()
 
 
 @app.get("/api/dashboard", dependencies=[Depends(require_dashboard_login)])
