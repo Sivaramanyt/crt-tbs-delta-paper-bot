@@ -69,3 +69,41 @@ def test_koyeb_health_check_is_public_and_reports_paper_mode():
         "mode": "paper",
         "live_trading_enabled": False,
     }
+
+
+
+def test_fetch_public_ticker_uses_delta_india_public_endpoint(monkeypatch):
+    import dashboard
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "success": True,
+                "result": {
+                    "symbol": "XRPUSD",
+                    "close": 0.7425,
+                    "mark_price": "0.7424",
+                    "quotes": {"best_bid": "0.7423", "best_ask": "0.7426"},
+                    "timestamp": 1798891000,
+                },
+            }
+
+    calls = {}
+
+    def fake_get(url, headers, timeout):
+        calls.update(url=url, headers=headers, timeout=timeout)
+        return FakeResponse()
+
+    monkeypatch.setattr(dashboard.requests, "get", fake_get)
+    ticker = dashboard.fetch_public_ticker("XRPUSD")
+
+    assert calls["url"] == "https://api.india.delta.exchange/v2/tickers/XRPUSD"
+    assert calls["timeout"] == 8
+    assert ticker["last_price"] == 0.7425
+    assert ticker["mark_price"] == "0.7424"
+    assert ticker["best_bid"] == "0.7423"
+    assert ticker["best_ask"] == "0.7426"
+    assert ticker["read_only"] is True
